@@ -48,6 +48,10 @@ export default function DianConfigModal({
   const [certPassword, setCertPassword] = useState('');
   const [uploadingCert, setUploadingCert] = useState(false);
 
+  // Logo Empresa PDF
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [logoVersion, setLogoVersion] = useState(Date.now());
+
   // SMTP Test
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [smtpResult, setSmtpResult] = useState(null);
@@ -145,6 +149,42 @@ export default function DianConfigModal({
       if (onSaved) onSaved(res.data);
     } catch (err) {
       alert('Error eliminando certificado: ' + (err.response?.data?.detail || err.message));
+    }
+  };
+
+  const handleUploadLogo = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setUploadingLogo(true);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await api.post('/invoicing/dian/upload-logo', fd, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      if (res.data?.config) {
+        setDianConfig(res.data.config);
+        if (onSaved) onSaved(res.data.config);
+      }
+      setLogoVersion(Date.now());
+      alert(res.data?.message || 'Logo guardado correctamente.');
+    } catch (err) {
+      alert('Error subiendo logo: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleDeleteLogo = async () => {
+    if (!window.confirm('¿Deseas quitar el logo de las facturas PDF?')) return;
+    try {
+      await api.delete('/invoicing/dian/logo');
+      const res = await api.get('/invoicing/dian/config');
+      setDianConfig(res.data);
+      if (onSaved) onSaved(res.data);
+    } catch (err) {
+      alert('Error eliminando logo: ' + (err.response?.data?.detail || err.message));
     }
   };
 
@@ -443,6 +483,80 @@ export default function DianConfigModal({
                     <option value={19}>19% IVA General (Filtros / Servicios)</option>
                     <option value={5}>5% IVA Reducido</option>
                   </select>
+                </div>
+              </div>
+
+              {/* Personalización del PDF estilo Siigo: Logo, Datos Bancarios y Pie Legal */}
+              <div className="pt-4 border-t border-slate-200 space-y-3">
+                <div className="font-black text-slate-800 uppercase tracking-wider text-[11px]">
+                  Diseño de Factura PDF (Logo, Cuentas Bancarias y Leyenda Legal)
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                  <div className="w-24 h-16 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                    {dianConfig.has_logo ? (
+                      <img
+                        src={`${api.defaults.baseURL}/invoicing/dian/logo?v=${logoVersion}`}
+                        alt="Logo empresa"
+                        className="max-w-full max-h-full object-contain p-1"
+                      />
+                    ) : (
+                      <span className="text-[10px] text-slate-400 font-bold text-center px-1">Sin Logo</span>
+                    )}
+                  </div>
+                  <div className="flex-1 space-y-1.5">
+                    <div className="font-bold text-slate-700">Logo de tu Empresa (PNG / JPG / WEBP · máx 2 MB)</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingLogo ? 'Subiendo...' : dianConfig.has_logo ? 'Cambiar Logo' : 'Subir Logo'}</span>
+                        <input
+                          type="file"
+                          accept=".png,.jpg,.jpeg,.webp"
+                          onChange={handleUploadLogo}
+                          disabled={uploadingLogo}
+                          className="hidden"
+                        />
+                      </label>
+                      {dianConfig.has_logo && (
+                        <button
+                          type="button"
+                          onClick={handleDeleteLogo}
+                          className="inline-flex items-center space-x-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 font-bold cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Quitar</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Información Bancaria / Medios de Pago (sale en el PDF)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={dianConfig.bank_info || ''}
+                      onChange={(e) => setDianConfig({ ...dianConfig, bank_info: e.target.value })}
+                      placeholder="Ej. Cuenta de Ahorros Bancolombia N° 123-456789-00&#10;Titular: Pedro Ramón Albarracín&#10;Nequi / Daviplata: 315 000 0000"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">
+                      Nota Legal / Pie de Factura (opcional)
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={dianConfig.invoice_footer_note || ''}
+                      onChange={(e) => setDianConfig({ ...dianConfig, invoice_footer_note: e.target.value })}
+                      placeholder="Si se deja vacío, el PDF incluye automáticamente la cláusula legal de Factura Título Valor (Art. 774 C.Co. / Ley 1231 de 2008)."
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
+                    />
+                  </div>
                 </div>
               </div>
             </div>

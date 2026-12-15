@@ -45,6 +45,11 @@ from backend.app.services.invoice_pdf_service import (
     generate_invoice_pdf_bytes,
     generate_qr_png_bytes,
 )
+from backend.app.services.dian_reports_service import (
+    build_accounting_report_csv,
+    build_accounting_report_xlsx,
+    validate_invoice_preflight,
+)
 
 router = APIRouter(prefix="/invoicing", tags=["Facturación Electrónica DIAN"])
 
@@ -56,6 +61,7 @@ def _serialize_dian_config(config: DianConfig) -> DianConfigOut:
         config.provider = "dian_direct"
     out = DianConfigOut.model_validate(config)
     out.has_certificate = bool(config.cert_p12_base64)
+    out.has_logo = bool(config.company_logo_base64)
     return out
 
 
@@ -123,6 +129,8 @@ def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get
     config.smtp_use_tls = bool(config_in.smtp_use_tls)
     if config_in.default_tax_percent is not None:
         config.default_tax_percent = float(config_in.default_tax_percent)
+    config.bank_info = (config_in.bank_info or "").strip() or None
+    config.invoice_footer_note = (config_in.invoice_footer_note or "").strip() or None
 
     config.updated_at = datetime.utcnow()
     db.commit()
@@ -203,6 +211,80 @@ def get_nit_dv(nit: str):
     """Calcula el Dígito de Verificación (DV) oficial DIAN para un NIT."""
     nit_clean, dv = clean_nit(nit)
     return {"nit": nit_clean, "dv": dv}
+
+
+@router.post("/dian/upload-logo")
+async def upload_company_logo(file: UploadFile = File(...), db: Session = Depends(get_db)):
+    """Carga el logo de la empresa (PNG/JPG/WEBP) para la Representación Gráfica PDF."""
+    allowed = (".png", ".jpg", ".jpeg", ".webp")
+    if not file.filename or not file.filename.lower().endswith(allowed):
+        raise HTTPException(status_code=400, detail="El logo debe ser una imagen PNG, JPG o WEBP")
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=400, detail="El archivo está vacío")
+    if len(raw) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="El logo no debe superar 2 MB")
+
+    config = get_or_create_dian_config(db)
+    config.company_logo_base64 = base64.b64encode(raw).decode("ascii")
+    config.company_logo_mime = file.content_type or "image/png"
+    config.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(config)
+
+    return {
+        "success": True,
+        "message": "Logo de empresa guardado correctamente. Ya aparecerá en tus PDFs de factura.",
+        "config": _serialize_dian_config(config),
+    }
+
+
+@router.get("/dian/logo")
+def get_company_logo(db: Session = Depends(get_db)):
+    """Retorna la imagen del logo configurado para previsualización."""
+    config = get_or_create_dian_config(db)
+    if not config.company_logo_base64:
+        raise HTTPException(status_code=404, detail="No hay logo cargado")
+    raw = base64.b64decode(config.company_logo_base64)
+    return Response(content=raw, media_type=config.company_logo_mime or "image/png")
+
+
+@router.delete("/dian/logo")
+def delete_company_logo(db: Session = Depends(get_db)):
+    """Elimina el logo de la empresa."""
+    config = get_or_create_dian_config(db)
+    config.company_logo_base64 = None
+    config.company_logo_mime = None
+    config.updated_at = datetime.utcnow()
+    db.commit()
+    return {"success": True, "message": "Logo eliminado."}
+
+
+@router.get("/reports/export")
+def export_accounting_report(
+    format: str = Query("xlsx"),
+    date_from: Optional[date] = Query(None),
+    date_to: Optional[date] = Query(None),
+    move_type: str = Query("all"),
+    db: Session = Depends(get_db),
+):
+    """Exporta el Libro Auxiliar de Facturación DIAN en Excel (.xlsx) o CSV para el contador."""
+    config = get_or_create_dian_config(db)
+    suffix = f"{date_from or 'inicio'}_a_{date_to or date.today()}"
+    if format.lower() == "csv":
+        data = build_accounting_report_csv(db, date_from=date_from, date_to=date_to, move_type=move_type)
+        return Response(
+            content=data,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="Libro_Facturacion_DIAN_{suffix}.csv"'},
+        )
+    data = build_accounting_report_xlsx(db, config, date_from=date_from, date_to=date_to, move_type=move_type)
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="Libro_Facturacion_DIAN_{suffix}.xlsx"'},
+    )
 
 
 # ==============================================================================
@@ -483,6 +565,16 @@ def register_payment(invoice_id: int, payment_in: AccountPaymentCreate, db: Sess
 # ==============================================================================
 # EMISIÓN ELECTRÓNICA DIAN, DESCARGAS (PDF, XML, ATTACHED, QR, ZIP) Y CORREO
 # ==============================================================================
+
+@router.get("/{invoice_id}/preflight")
+def get_invoice_preflight(invoice_id: int, db: Session = Depends(get_db)):
+    """Ejecuta validación fiscal Pre-DIAN (emisor, cliente, líneas, certificado y resolución)."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+    config = get_or_create_dian_config(db)
+    return validate_invoice_preflight(config, inv)
+
 
 @router.post("/{invoice_id}/emit-dian", response_model=DianInvoiceStampOut)
 def emit_invoice_dian(invoice_id: int, db: Session = Depends(get_db)):

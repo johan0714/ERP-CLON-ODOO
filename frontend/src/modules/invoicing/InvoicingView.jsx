@@ -27,6 +27,8 @@ import {
   AlertTriangle,
   CheckCircle2,
   Download,
+  FileSpreadsheet,
+  Info,
 } from 'lucide-react';
 
 const MODE_BADGES = {
@@ -80,6 +82,19 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
   const [dianModalOpen, setDianModalOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+
+  // Reporte Contador (Excel / CSV)
+  const todayIso = new Date().toISOString().split('T')[0];
+  const firstOfMonthIso = `${todayIso.slice(0, 8)}01`;
+  const [exportRange, setExportRange] = useState({
+    date_from: firstOfMonthIso,
+    date_to: todayIso,
+    move_type: 'all',
+  });
+
+  // Validador Fiscal Pre-DIAN
+  const [preflight, setPreflight] = useState(null);
 
   // Payment modal state
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -144,12 +159,51 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
     }
   };
 
+  const fetchPreflight = async (invId) => {
+    try {
+      const res = await api.get(`/invoicing/${invId}/preflight`);
+      setPreflight(res.data);
+    } catch {
+      setPreflight(null);
+    }
+  };
+
   const handleSelectInvoice = async (invId) => {
     try {
+      setPreflight(null);
       const res = await api.get(`/invoicing/${invId}`);
       setSelectedInvoice(res.data);
+      if (!res.data.dian_stamp || res.data.dian_stamp.status !== 'accepted') {
+        fetchPreflight(invId);
+      }
     } catch {
       alert('Error al cargar el documento');
+    }
+  };
+
+  const handleDownloadAccountingReport = (fmt = 'xlsx') => {
+    const params = new URLSearchParams();
+    params.set('format', fmt);
+    if (exportRange.date_from) params.set('date_from', exportRange.date_from);
+    if (exportRange.date_to) params.set('date_to', exportRange.date_to);
+    if (exportRange.move_type) params.set('move_type', exportRange.move_type);
+    window.open(`${api.defaults.baseURL}/invoicing/reports/export?${params.toString()}`, '_blank');
+  };
+
+  const applyExportPreset = (preset) => {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmt = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (preset === 'this_month') {
+      setExportRange((prev) => ({ ...prev, date_from: fmt(new Date(now.getFullYear(), now.getMonth(), 1)), date_to: fmt(now) }));
+    } else if (preset === 'last_month') {
+      const first = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      const last = new Date(now.getFullYear(), now.getMonth(), 0);
+      setExportRange((prev) => ({ ...prev, date_from: fmt(first), date_to: fmt(last) }));
+    } else if (preset === 'this_year') {
+      setExportRange((prev) => ({ ...prev, date_from: `${now.getFullYear()}-01-01`, date_to: fmt(now) }));
+    } else {
+      setExportRange((prev) => ({ ...prev, date_from: '', date_to: '' }));
     }
   };
 
@@ -158,6 +212,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
     try {
       const res = await api.post(`/invoicing/${selectedInvoice.id}/post`);
       setSelectedInvoice(res.data);
+      fetchPreflight(selectedInvoice.id);
       fetchInvoices();
     } catch (err) {
       alert('Error al publicar: ' + (err.response?.data?.detail || err.message));
@@ -170,6 +225,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
       const res = await api.post(`/invoicing/${invId}/emit-dian`);
       const updated = await api.get(`/invoicing/${invId}`);
       setSelectedInvoice(updated.data);
+      setPreflight(null);
       fetchInvoices();
       fetchDianConfig();
       const stamp = res.data;
@@ -324,13 +380,23 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
         extraButtons={
           <div className="flex flex-wrap items-center gap-2">
             {!selectedInvoice && (
-              <button
-                onClick={() => setCreateModalOpen(true)}
-                className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Nueva Factura</span>
-              </button>
+              <>
+                <button
+                  onClick={() => setCreateModalOpen(true)}
+                  className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Nueva Factura</span>
+                </button>
+                <button
+                  onClick={() => setExportModalOpen(true)}
+                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer"
+                  title="Exportar libro de facturación DIAN en Excel (.xlsx) o CSV para tu contador"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-emerald-700" />
+                  <span>Excel Contador</span>
+                </button>
+              </>
             )}
 
             <button
@@ -523,6 +589,75 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                       )}
                     </div>
                   </div>
+
+                  {/* Panel Validador Fiscal Pre-DIAN (antes de emitir) */}
+                  {preflight && (!stamp || stamp.status !== 'accepted') && (
+                    <div
+                      className={`rounded-2xl p-4 border text-xs space-y-2 ${
+                        !preflight.ready
+                          ? 'bg-rose-50 border-rose-300 text-rose-950'
+                          : preflight.warnings?.length > 0
+                          ? 'bg-amber-50 border-amber-300 text-amber-950'
+                          : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center space-x-2 font-black">
+                          {!preflight.ready ? (
+                            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                          ) : preflight.warnings?.length > 0 ? (
+                            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                          ) : (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          )}
+                          <span>
+                            {!preflight.ready
+                              ? 'Validación Pre-DIAN: Corrige estos requisitos antes de emitir'
+                              : preflight.warnings?.length > 0
+                              ? 'Validación Pre-DIAN: Lista para emitir (con observaciones fiscales)'
+                              : 'Validación Pre-DIAN: Documento 100% listo para firmar y emitir'}
+                          </span>
+                        </div>
+                        {!preflight.ready && (
+                          <button
+                            type="button"
+                            onClick={() => setDianModalOpen(true)}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-800 font-bold text-[11px] hover:bg-rose-100 cursor-pointer shrink-0"
+                          >
+                            Abrir Config DIAN
+                          </button>
+                        )}
+                      </div>
+
+                      {preflight.errors?.length > 0 && (
+                        <ul className="list-disc pl-5 space-y-0.5 text-rose-800 font-semibold">
+                          {preflight.errors.map((e, i) => (
+                            <li key={i}>{e}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {preflight.warnings?.length > 0 && (
+                        <ul className="list-disc pl-5 space-y-0.5 text-amber-800">
+                          {preflight.warnings.map((w, i) => (
+                            <li key={i}>{w}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {preflight.infos?.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-0.5">
+                          {preflight.infos.map((inf, i) => (
+                            <span
+                              key={i}
+                              className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-lg bg-white/80 border border-slate-200 text-[11px] text-slate-700"
+                            >
+                              <Info className="w-3 h-3 text-blue-600 shrink-0" />
+                              <span>{inf}</span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Tarjeta Visual de Certificación DIAN + Código QR Escaneable */}
                   {stamp && (
@@ -1106,13 +1241,115 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
         </div>
       )}
 
+      {/* Modal Exportar Reporte Contable Excel / CSV para el Contador */}
+      {exportModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-100">
+            <div className="flex items-center justify-between pb-3 border-b mb-4">
+              <div className="flex items-center space-x-2">
+                <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Reporte Contable DIAN</h3>
+                  <p className="text-[11px] text-slate-500">Base 0% (Lubricantes) vs IVA 19%/5% + CUFE</p>
+                </div>
+              </div>
+              <button onClick={() => setExportModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { id: 'this_month', label: 'Este mes' },
+                  { id: 'last_month', label: 'Mes anterior' },
+                  { id: 'this_year', label: 'Año actual' },
+                  { id: 'all', label: 'Todo el historial' },
+                ].map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => applyExportPreset(p.id)}
+                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-700 font-bold cursor-pointer"
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Desde</label>
+                  <input
+                    type="date"
+                    value={exportRange.date_from}
+                    onChange={(e) => setExportRange({ ...exportRange, date_from: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Hasta</label>
+                  <input
+                    type="date"
+                    value={exportRange.date_to}
+                    onChange={(e) => setExportRange({ ...exportRange, date_to: e.target.value })}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Documentos a Incluir</label>
+                <select
+                  value={exportRange.move_type}
+                  onChange={(e) => setExportRange({ ...exportRange, move_type: e.target.value })}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl bg-white font-semibold"
+                >
+                  <option value="all">Todos (Facturas + Notas Crédito + Notas Débito)</option>
+                  <option value="out_invoice">Solo Facturas de Venta</option>
+                  <option value="out_refund">Solo Notas Crédito</option>
+                  <option value="out_debit">Solo Notas Débito</option>
+                </select>
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900">
+                El archivo <b>Excel (.xlsx)</b> incluye 2 hojas: <b>Libro Facturación DIAN</b> (con fórmulas de suma y CUFE/CUDE) y <b>Resumen Contable</b> listo para declaración de IVA.
+              </div>
+
+              <div className="flex justify-end space-x-2 pt-2 border-t">
+                <button
+                  type="button"
+                  onClick={() => handleDownloadAccountingReport('csv')}
+                  className="px-3.5 py-2 rounded-xl border border-slate-300 text-slate-700 hover:bg-slate-50 font-bold cursor-pointer"
+                >
+                  Descargar CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDownloadAccountingReport('xlsx')}
+                  className="flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  <span>Descargar Excel (.xlsx)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Modal Configuración DIAN Software Propio */}
       <DianConfigModal
         open={dianModalOpen}
         onClose={() => setDianModalOpen(false)}
         dianConfig={dianConfig}
         setDianConfig={setDianConfig}
-        onSaved={(cfg) => setDianConfig(cfg)}
+        onSaved={(cfg) => {
+          setDianConfig(cfg);
+          if (selectedInvoice && (!selectedInvoice.dian_stamp || selectedInvoice.dian_stamp.status !== 'accepted')) {
+            fetchPreflight(selectedInvoice.id);
+          }
+        }}
       />
 
       {/* Modal Creación Directa de Factura */}

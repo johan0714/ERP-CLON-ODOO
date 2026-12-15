@@ -97,6 +97,10 @@ def apply_migrations():
             ("dian_config", "smtp_from_name", "VARCHAR(255)"),
             ("dian_config", "smtp_use_tls", "BOOLEAN DEFAULT TRUE"),
             ("dian_config", "default_tax_percent", "FLOAT DEFAULT 0.0"),
+            ("dian_config", "company_logo_base64", "TEXT"),
+            ("dian_config", "company_logo_mime", "VARCHAR(64)"),
+            ("dian_config", "bank_info", "TEXT"),
+            ("dian_config", "invoice_footer_note", "TEXT"),
             # IVA por defecto configurable por producto (0% lubricantes, 19% filtros/servicios)
             ("product_product", "default_tax_percent", "FLOAT DEFAULT 19.0"),
         ]

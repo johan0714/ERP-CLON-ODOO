@@ -333,5 +333,11 @@ class DianConfig(Base):
     # Preferencia fiscal por defecto para líneas libres / nuevos ítems
     default_tax_percent = Column(Float, default=0.0)
 
+    # Personalización de Representación Gráfica PDF (estilo Siigo)
+    company_logo_base64 = Column(Text, nullable=True)
+    company_logo_mime = Column(String(64), nullable=True)
+    bank_info = Column(Text, nullable=True)
+    invoice_footer_note = Column(Text, nullable=True)
+
     updated_at = Column(DateTime, default=datetime.utcnow)
 

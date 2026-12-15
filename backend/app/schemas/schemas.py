@@ -321,6 +321,8 @@ class DianConfigIn(BaseModel):
     smtp_from_name: Optional[str] = None
     smtp_use_tls: Optional[bool] = True
     default_tax_percent: Optional[float] = 0.0
+    bank_info: Optional[str] = None
+    invoice_footer_note: Optional[str] = None
 
 
 class DianConfigOut(DianConfigIn):
@@ -330,6 +332,7 @@ class DianConfigOut(DianConfigIn):
     cert_issuer: Optional[str] = None
     cert_valid_until: Optional[str] = None
     has_certificate: bool = False
+    has_logo: bool = False
     updated_at: datetime
 
     class Config:
