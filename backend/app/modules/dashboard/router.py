@@ -21,10 +21,12 @@ def get_dashboard_metrics(db: Session = Depends(get_db)):
     pending_deliveries = db.query(StockPicking).filter(StockPicking.picking_type == "outgoing", StockPicking.state != "done").count()
     
     unpaid_invoices_amount = db.query(func.sum(AccountMove.amount_residual)).filter(
+        AccountMove.move_type.in_(["out_invoice", "out_debit"]),
         AccountMove.state == "posted", AccountMove.payment_state != "paid"
     ).scalar() or 0.0
     
     unpaid_invoices_count = db.query(AccountMove).filter(
+        AccountMove.move_type.in_(["out_invoice", "out_debit"]),
         AccountMove.state == "posted", AccountMove.payment_state != "paid"
     ).count()
 

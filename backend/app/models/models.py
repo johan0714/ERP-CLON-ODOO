@@ -168,15 +168,18 @@ class AccountMove(Base):
     __tablename__ = "account_move"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String(64), unique=True, index=True)  # INV-2026-0001
-    move_type = Column(String(32), default="out_invoice")  # out_invoice (cliente), in_invoice (proveedor)
+    name = Column(String(64), unique=True, index=True)  # INV-2026-0001 / SETP990000001 / NC-0001 / ND-0001
+    move_type = Column(String(32), default="out_invoice")  # out_invoice, out_refund (Nota Crédito), out_debit (Nota Débito), in_invoice
     partner_id = Column(Integer, ForeignKey("res_partner.id"), nullable=False)
     sale_order_id = Column(Integer, ForeignKey("sale_order.id"), nullable=True)
+    origin_invoice_id = Column(Integer, ForeignKey("account_move.id"), nullable=True)
     invoice_date = Column(Date, default=date.today)
     invoice_date_due = Column(Date, nullable=True)
     
     state = Column(String(32), default="draft")  # draft, posted, cancel
     payment_state = Column(String(32), default="not_paid")  # not_paid, partial, paid
+    payment_form = Column(String(8), default="1")  # 1: Contado, 2: Crédito
+    payment_means_code = Column(String(8), default="10")  # 10: Efectivo, 42: Consignación/Transferencia, 48: Tarjeta Crédito, 49: Tarjeta Débito
     
     amount_untaxed = Column(Float, default=0.0)
     amount_tax = Column(Float, default=0.0)
@@ -184,11 +187,14 @@ class AccountMove(Base):
     amount_residual = Column(Float, default=0.0)  # Monto pendiente de cobro
     
     invoice_origin = Column(String(64), nullable=True)
+    discrepancy_code = Column(String(8), nullable=True)  # Código concepto DIAN NC/ND (1..5)
+    discrepancy_reason = Column(String(255), nullable=True)  # Motivo de Nota Crédito/Débito
     narration = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     partner = relationship("ResPartner", back_populates="invoices")
     sale_order = relationship("SaleOrder", back_populates="invoices")
+    origin_invoice = relationship("AccountMove", remote_side=[id], foreign_keys=[origin_invoice_id])
     invoice_lines = relationship("AccountMoveLine", back_populates="move", cascade="all, delete-orphan")
     payments = relationship("AccountPayment", back_populates="move", cascade="all, delete-orphan")
     dian_stamp = relationship("DianInvoiceStamp", back_populates="move", uselist=False, cascade="all, delete-orphan")
@@ -233,12 +239,25 @@ class DianInvoiceStamp(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     move_id = Column(Integer, ForeignKey("account_move.id"), unique=True, index=True, nullable=False)
-    status = Column(String(32), default="accepted")  # accepted, pending, rejected
-    cufe = Column(String(128), nullable=True, index=True)
+    document_type = Column(String(32), default="Invoice")  # Invoice, CreditNote, DebitNote
+    environment = Column(String(32), default="simulation")  # simulation, habilitacion, produccion
+    status = Column(String(32), default="accepted")  # accepted, pending, rejected, simulated
+    cufe = Column(String(128), nullable=True, index=True)  # CUFE (Factura) o CUDE (NC/ND)
     dian_number = Column(String(64), nullable=True)
+    issue_time = Column(String(32), nullable=True)  # HH:MM:SS-05:00
     qr_data = Column(Text, nullable=True)
     pdf_url = Column(String(500), nullable=True)
     xml_url = Column(String(500), nullable=True)
+    xml_content = Column(Text, nullable=True)  # XML UBL 2.1 firmado (XAdES-EPES)
+    attached_document_xml = Column(Text, nullable=True)  # Sobre AttachedDocument oficial DIAN
+    dian_track_id = Column(String(128), nullable=True)  # TrackId / ZipKey DIAN
+    dian_status_code = Column(String(32), nullable=True)  # 00 = Aceptada, 99 = Rechazada
+    dian_status_message = Column(Text, nullable=True)
+    dian_application_response = Column(Text, nullable=True)
+    is_signed_real = Column(Boolean, default=False)
+    email_sent = Column(Boolean, default=False)
+    email_sent_to = Column(String(255), nullable=True)
+    email_sent_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
     move = relationship("AccountMove", back_populates="dian_stamp")
@@ -248,12 +267,67 @@ class DianConfig(Base):
     __tablename__ = "dian_config"
 
     id = Column(Integer, primary_key=True, index=True)
-    provider = Column(String(32), default="factus")  # factus, thefactory
+    provider = Column(String(32), default="dian_direct")  # dian_direct (Software Propio)
     is_sandbox = Column(Boolean, default=True)
+    operation_mode = Column(String(32), default="simulation")  # simulation, habilitacion, produccion
+
+    # Legacy Factus fields (kept for backward compatibility)
     client_id = Column(String(255), nullable=True)
     client_secret = Column(String(255), nullable=True)
     token = Column(Text, nullable=True)
-    company_nit = Column(String(32), default="901234567")
-    company_name = Column(String(255), default="Grupo Soluciones Colombia")
+
+    # Datos fiscales del Emisor (Empresa / Persona)
+    company_nit = Column(String(32), default="901458921")
+    company_dv = Column(String(4), default="3")
+    company_name = Column(String(255), default="Pedro Ramón Albarracín - Lubricantes & Filtros")
+    company_trade_name = Column(String(255), nullable=True)
+    company_type_organization = Column(String(8), default="1")  # 1: Persona Jurídica, 2: Persona Natural
+    company_type_regime = Column(String(8), default="48")  # 48: Responsable de IVA, 49: No Responsable de IVA
+    company_tax_level_code = Column(String(32), default="O-48")  # O-13, O-15, O-23, O-47, O-48, R-99-PN
+    company_address = Column(String(255), default="Carrera 15 # 22-45, Vía Palenque")
+    company_city_code = Column(String(16), default="68001")  # DANE Bucaramanga
+    company_city_name = Column(String(128), default="Bucaramanga")
+    company_department_code = Column(String(8), default="68")  # DANE Santander
+    company_department_name = Column(String(128), default="Santander")
+    company_email = Column(String(255), default="facturacion@empresa.com")
+    company_phone = Column(String(64), default="+57 315 000 0000")
+    company_merchant_registration = Column(String(64), default="0000000-00")
+
+    # Credenciales Software Propio DIAN (MUISCA)
+    software_id = Column(String(128), nullable=True)
+    software_pin = Column(String(16), nullable=True)
+    test_set_id = Column(String(128), nullable=True)
+
+    # Resolución de Facturación DIAN (Formulario 1876)
+    resolution_number = Column(String(64), default="18760000001")
+    resolution_date = Column(String(16), default="2026-01-01")
+    resolution_date_from = Column(String(16), default="2026-01-01")
+    resolution_date_to = Column(String(16), default="2028-01-01")
+    resolution_prefix = Column(String(16), default="SETP")
+    resolution_from = Column(Integer, default=990000000)
+    resolution_to = Column(Integer, default=995000000)
+    resolution_current = Column(Integer, default=990000001)
+    technical_key = Column(String(255), default="fc8eac422eba16e22ffd8c6f94b3f40a6e38162c")
+    nc_prefix = Column(String(16), default="NC")
+    nc_current = Column(Integer, default=1)
+    nd_prefix = Column(String(16), default="ND")
+    nd_current = Column(Integer, default=1)
+
+    # Certificado de Firma Digital (.p12 / .pfx)
+    cert_filename = Column(String(255), nullable=True)
+    cert_p12_base64 = Column(Text, nullable=True)
+    cert_password = Column(String(255), nullable=True)
+    cert_subject = Column(String(500), nullable=True)
+    cert_issuer = Column(String(500), nullable=True)
+    cert_valid_until = Column(String(32), nullable=True)
+
+    # Configuración de Correo SMTP (Envío al Cliente)
+    smtp_host = Column(String(255), nullable=True)
+    smtp_port = Column(Integer, default=587)
+    smtp_user = Column(String(255), nullable=True)
+    smtp_password = Column(String(255), nullable=True)
+    smtp_from_name = Column(String(255), nullable=True)
+    smtp_use_tls = Column(Boolean, default=True)
+
     updated_at = Column(DateTime, default=datetime.utcnow)
 

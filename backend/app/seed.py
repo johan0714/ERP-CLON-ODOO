@@ -322,15 +322,28 @@ def run_seed():
         elif not line.uom_name:
             line.uom_name = line.product.uom_name if line.product else "Balde (5 Gal)"
 
-    # 7. Configuración DIAN / Factus
+    # 7. Configuración DIAN Software Propio
     from backend.app.models.models import DianConfig
     dian_conf = db.query(DianConfig).first()
     if not dian_conf:
         dian_conf = DianConfig(
-            provider="factus",
+            provider="dian_direct",
             is_sandbox=True,
-            company_nit="901.458.921-3",
-            company_name="Grupo Soluciones Colombia S.A.S."
+            operation_mode="simulation",
+            company_nit="901458921",
+            company_dv="3",
+            company_name="Pedro Ramón Albarracín - Lubricantes & Filtros",
+            company_address="Carrera 15 # 22-45, Vía Palenque",
+            company_city_code="68001",
+            company_city_name="Bucaramanga",
+            company_department_code="68",
+            company_department_name="Santander",
+            resolution_number="18760000001",
+            resolution_prefix="SETP",
+            resolution_from=990000000,
+            resolution_to=995000000,
+            resolution_current=990000001,
+            technical_key="fc8eac422eba16e22ffd8c6f94b3f40a6e38162c",
         )
         db.add(dian_conf)
 

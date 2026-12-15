@@ -1,134 +1,437 @@
-from datetime import date, datetime
-from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+import base64
+from datetime import date, datetime, timedelta
+from typing import List, Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
+
 from backend.app.core.database import get_db
-from backend.app.models.models import AccountMove, AccountPayment, IrSequence, DianConfig, DianInvoiceStamp, SaleOrder
-from backend.app.schemas.schemas import AccountMoveOut, AccountPaymentCreate, AccountPaymentOut, DianConfigIn, DianConfigOut, DianInvoiceStampOut
-from backend.app.services.factus_service import get_or_create_dian_config, test_factus_connection, emit_invoice_to_dian
+from backend.app.models.models import (
+    AccountMove,
+    AccountMoveLine,
+    AccountPayment,
+    DianConfig,
+    IrSequence,
+    ProductProduct,
+    ResPartner,
+    SaleOrder,
+)
+from backend.app.schemas.schemas import (
+    AccountMoveCreate,
+    AccountMoveOut,
+    AccountPaymentCreate,
+    AccountPaymentOut,
+    CreditDebitNoteCreate,
+    DianConfigIn,
+    DianConfigOut,
+    DianInvoiceStampOut,
+    SendInvoiceEmailIn,
+)
+from backend.app.services.dian_service import (
+    calculate_dian_dv,
+    clean_nit,
+    emit_document_to_dian,
+    get_or_create_dian_config,
+    inspect_p12_certificate,
+    query_dian_status,
+    test_dian_readiness,
+)
+from backend.app.services.email_service import (
+    send_electronic_invoice_email,
+    test_smtp_connection,
+)
+from backend.app.services.invoice_pdf_service import (
+    build_client_delivery_zip,
+    generate_invoice_pdf_bytes,
+    generate_qr_png_bytes,
+)
 
-router = APIRouter(prefix="/invoicing", tags=["Facturación"])
+router = APIRouter(prefix="/invoicing", tags=["Facturación Electrónica DIAN"])
 
 
-# --- CONFIGURACIÓN FACTURACIÓN ELECTRÓNICA DIAN (FACTUS) ---
+def _serialize_dian_config(config: DianConfig) -> DianConfigOut:
+    if not config.operation_mode:
+        config.operation_mode = "simulation"
+    if not config.provider:
+        config.provider = "dian_direct"
+    out = DianConfigOut.model_validate(config)
+    out.has_certificate = bool(config.cert_p12_base64)
+    return out
+
+
+# ==============================================================================
+# CONFIGURACIÓN DIAN SOFTWARE PROPIO, CERTIFICADO .P12 Y SMTP
+# ==============================================================================
 
 @router.get("/dian/config", response_model=DianConfigOut)
 def get_dian_configuration(db: Session = Depends(get_db)):
-    """Obtiene la configuración actual de Factus / DIAN."""
-    return get_or_create_dian_config(db)
+    """Obtiene la configuración actual de Facturación Electrónica DIAN (Software Propio)."""
+    config = get_or_create_dian_config(db)
+    return _serialize_dian_config(config)
 
 
 @router.post("/dian/config", response_model=DianConfigOut)
 def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get_db)):
-    """Actualiza las credenciales de la API de Factus."""
+    """Actualiza datos fiscales, resolución DIAN, credenciales Software Propio y correo SMTP."""
     config = get_or_create_dian_config(db)
-    config.provider = config_in.provider
-    config.is_sandbox = config_in.is_sandbox
-    config.client_id = config_in.client_id
-    config.client_secret = config_in.client_secret
-    config.token = config_in.token
-    config.company_nit = config_in.company_nit or "901.458.921-3"
-    config.company_name = config_in.company_name or "Grupo Soluciones Colombia S.A.S."
+
+    nit_clean, dv_calc = clean_nit(config_in.company_nit)
+    config.provider = config_in.provider or "dian_direct"
+    config.operation_mode = config_in.operation_mode or "simulation"
+    config.is_sandbox = config.operation_mode != "produccion"
+
+    config.company_nit = nit_clean
+    config.company_dv = (config_in.company_dv or "").strip() or dv_calc
+    config.company_name = config_in.company_name or config.company_name
+    config.company_trade_name = config_in.company_trade_name
+    config.company_type_organization = config_in.company_type_organization or "1"
+    config.company_type_regime = config_in.company_type_regime or "48"
+    config.company_tax_level_code = config_in.company_tax_level_code or "O-48"
+    config.company_address = config_in.company_address
+    config.company_city_code = config_in.company_city_code or "68001"
+    config.company_city_name = config_in.company_city_name or "Bucaramanga"
+    config.company_department_code = config_in.company_department_code or "68"
+    config.company_department_name = config_in.company_department_name or "Santander"
+    config.company_email = config_in.company_email
+    config.company_phone = config_in.company_phone
+    config.company_merchant_registration = config_in.company_merchant_registration
+
+    config.software_id = (config_in.software_id or "").strip() or None
+    config.software_pin = (config_in.software_pin or "").strip() or None
+    config.test_set_id = (config_in.test_set_id or "").strip() or None
+
+    config.resolution_number = config_in.resolution_number
+    config.resolution_date = config_in.resolution_date
+    config.resolution_date_from = config_in.resolution_date_from
+    config.resolution_date_to = config_in.resolution_date_to
+    config.resolution_prefix = (config_in.resolution_prefix or "SETP").strip().upper()
+    config.resolution_from = config_in.resolution_from
+    config.resolution_to = config_in.resolution_to
+    config.resolution_current = config_in.resolution_current
+    config.technical_key = (config_in.technical_key or "").strip() or None
+    config.nc_prefix = (config_in.nc_prefix or "NC").strip().upper()
+    config.nc_current = config_in.nc_current or 1
+    config.nd_prefix = (config_in.nd_prefix or "ND").strip().upper()
+    config.nd_current = config_in.nd_current or 1
+
+    config.smtp_host = (config_in.smtp_host or "").strip() or None
+    config.smtp_port = config_in.smtp_port or 587
+    config.smtp_user = (config_in.smtp_user or "").strip() or None
+    if config_in.smtp_password is not None and config_in.smtp_password != "":
+        config.smtp_password = config_in.smtp_password
+    config.smtp_from_name = (config_in.smtp_from_name or "").strip() or None
+    config.smtp_use_tls = bool(config_in.smtp_use_tls)
+
     config.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(config)
-    return config
+    return _serialize_dian_config(config)
+
+
+@router.post("/dian/upload-certificate")
+async def upload_dian_certificate(
+    file: UploadFile = File(...),
+    password: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    """Carga y valida el certificado digital .p12 / .pfx para firma electrónica XAdES-EPES."""
+    if not file.filename or not file.filename.lower().endswith((".p12", ".pfx")):
+        raise HTTPException(status_code=400, detail="El archivo debe tener extensión .p12 o .pfx")
+
+    p12_bytes = await file.read()
+    if not p12_bytes:
+        raise HTTPException(status_code=400, detail="El archivo de certificado está vacío")
+
+    try:
+        info = inspect_p12_certificate(p12_bytes, password)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+    config = get_or_create_dian_config(db)
+    config.cert_filename = file.filename
+    config.cert_p12_base64 = base64.b64encode(p12_bytes).decode("ascii")
+    config.cert_password = password
+    config.cert_subject = info["subject"]
+    config.cert_issuer = info["issuer"]
+    config.cert_valid_until = info["valid_until"]
+    config.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(config)
+
+    return {
+        "success": True,
+        "message": "Certificado digital validado y guardado correctamente."
+        + (" (Advertencia: el certificado figura vencido)" if info["expired"] else ""),
+        "certificate": info,
+        "config": _serialize_dian_config(config),
+    }
+
+
+@router.delete("/dian/certificate")
+def delete_dian_certificate(db: Session = Depends(get_db)):
+    """Elimina el certificado digital cargado."""
+    config = get_or_create_dian_config(db)
+    config.cert_filename = None
+    config.cert_p12_base64 = None
+    config.cert_password = None
+    config.cert_subject = None
+    config.cert_issuer = None
+    config.cert_valid_until = None
+    config.updated_at = datetime.utcnow()
+    db.commit()
+    return {"success": True, "message": "Certificado digital eliminado."}
 
 
 @router.post("/dian/test-connection")
 def test_dian_connection(db: Session = Depends(get_db)):
-    """Prueba la conexión y credenciales con la API de Factus."""
+    """Verifica el estado de preparación y conectividad directa con Web Services DIAN."""
     config = get_or_create_dian_config(db)
-    return test_factus_connection(config)
+    return test_dian_readiness(config)
 
 
-@router.post("/{invoice_id}/emit-dian", response_model=DianInvoiceStampOut)
-def emit_invoice_dian(invoice_id: int, db: Session = Depends(get_db)):
-    """Emite la factura electrónica a la DIAN mediante la API de Factus, generando CUFE y validación previa."""
-    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
-    if not inv:
-        raise HTTPException(status_code=404, detail="Factura no encontrada")
-    if inv.state != "posted":
-        raise HTTPException(status_code=400, detail="Solo se pueden emitir a la DIAN facturas en estado Publicada")
-
-    try:
-        stamp = emit_invoice_to_dian(db, inv)
-        return stamp
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error al emitir factura a la DIAN: {str(e)}")
+@router.post("/dian/test-smtp")
+def test_dian_smtp(db: Session = Depends(get_db)):
+    """Prueba la conexión SMTP configurada para el envío de facturas electrónicas."""
+    config = get_or_create_dian_config(db)
+    return test_smtp_connection(config)
 
 
-@router.get("/{invoice_id}/dian-xml")
-def get_invoice_dian_xml(invoice_id: int, db: Session = Depends(get_db)):
-    """Retorna el XML UBL 2.1 con la firma digital y validación de la DIAN."""
-    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
-    if not inv or not inv.dian_stamp:
-        raise HTTPException(status_code=404, detail="XML no encontrado o factura no emitida a la DIAN")
-
-    stamp = inv.dian_stamp
-    xml_content = f"""<?xml version="1.0" encoding="UTF-8"?>
-<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
-         xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
-         xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
-    <cbc:UBLVersionID>UBL 2.1</cbc:UBLVersionID>
-    <cbc:CustomizationID>10</cbc:CustomizationID>
-    <cbc:ProfileID>DIAN 2.1: Factura Electrónica de Venta</cbc:ProfileID>
-    <cbc:ID>{stamp.dian_number or inv.name}</cbc:ID>
-    <cbc:UUID schemeName="CUFE-SHA384">{stamp.cufe}</cbc:UUID>
-    <cbc:IssueDate>{inv.invoice_date}</cbc:IssueDate>
-    <cac:AccountingSupplierParty>
-        <cac:Party>
-            <cac:PartyIdentification>
-                <cbc:ID schemeName="31">901458921</cbc:ID>
-            </cac:PartyIdentification>
-            <cac:PartyLegalEntity>
-                <cbc:RegistrationName>Grupo Soluciones Colombia S.A.S.</cbc:RegistrationName>
-            </cac:PartyLegalEntity>
-        </cac:Party>
-    </cac:AccountingSupplierParty>
-    <cac:LegalMonetaryTotal>
-        <cbc:LineExtensionAmount currencyID="COP">{inv.amount_untaxed}</cbc:LineExtensionAmount>
-        <cbc:TaxExclusiveAmount currencyID="COP">{inv.amount_tax}</cbc:TaxExclusiveAmount>
-        <cbc:PayableAmount currencyID="COP">{inv.amount_total}</cbc:PayableAmount>
-    </cac:LegalMonetaryTotal>
-</Invoice>"""
-    return Response(content=xml_content, media_type="application/xml")
+@router.get("/dian/calculate-dv/{nit}")
+def get_nit_dv(nit: str):
+    """Calcula el Dígito de Verificación (DV) oficial DIAN para un NIT."""
+    nit_clean, dv = clean_nit(nit)
+    return {"nit": nit_clean, "dv": dv}
 
 
+# ==============================================================================
+# CREACIÓN, LISTADO Y GESTIÓN DE FACTURAS, NOTAS CRÉDITO Y NOTAS DÉBITO
+# ==============================================================================
 
 @router.get("/", response_model=List[AccountMoveOut])
 def list_invoices(
     state: Optional[str] = Query(None),
     payment_state: Optional[str] = Query(None),
-    move_type: Optional[str] = Query("out_invoice"),
-    db: Session = Depends(get_db)
+    move_type: Optional[str] = Query("all"),
+    search: Optional[str] = Query(None),
+    db: Session = Depends(get_db),
 ):
     query = db.query(AccountMove)
-    if move_type:
+    if move_type and move_type != "all":
         query = query.filter(AccountMove.move_type == move_type)
     if state:
         query = query.filter(AccountMove.state == state)
     if payment_state:
         query = query.filter(AccountMove.payment_state == payment_state)
+    if search:
+        term = f"%{search}%"
+        query = query.outerjoin(ResPartner, AccountMove.partner_id == ResPartner.id).filter(
+            (AccountMove.name.ilike(term))
+            | (ResPartner.name.ilike(term))
+            | (ResPartner.vat.ilike(term))
+        )
     return query.order_by(AccountMove.id.desc()).all()
+
+
+@router.post("/", response_model=AccountMoveOut)
+def create_direct_invoice(inv_in: AccountMoveCreate, db: Session = Depends(get_db)):
+    """Crea una factura electrónica de venta directa (estilo Siigo, sin requerir pedido previo)."""
+    partner = db.query(ResPartner).filter(ResPartner.id == inv_in.partner_id).first()
+    if not partner:
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+    if not inv_in.lines:
+        raise HTTPException(status_code=400, detail="Debes agregar al menos una línea de producto o servicio")
+
+    seq_code = "account.move.out"
+    if inv_in.move_type == "out_refund":
+        seq_code = "account.move.nc"
+    elif inv_in.move_type == "out_debit":
+        seq_code = "account.move.nd"
+
+    inv_name = IrSequence.get_next(db, seq_code)
+    inv_date = inv_in.invoice_date or date.today()
+    due_date = inv_in.invoice_date_due or (
+        inv_date + timedelta(days=30) if inv_in.payment_form == "2" else inv_date
+    )
+
+    move = AccountMove(
+        name=inv_name,
+        move_type=inv_in.move_type or "out_invoice",
+        partner_id=inv_in.partner_id,
+        invoice_date=inv_date,
+        invoice_date_due=due_date,
+        state="posted" if inv_in.auto_post else "draft",
+        payment_state="not_paid",
+        payment_form=inv_in.payment_form or "1",
+        payment_means_code=inv_in.payment_means_code or "10",
+        narration=inv_in.narration,
+        amount_untaxed=0.0,
+        amount_tax=0.0,
+        amount_total=0.0,
+        amount_residual=0.0,
+    )
+    db.add(move)
+    db.flush()
+
+    total_untaxed = 0.0
+    total_tax = 0.0
+
+    for line_in in inv_in.lines:
+        prod = None
+        if line_in.product_id:
+            prod = db.query(ProductProduct).filter(ProductProduct.id == line_in.product_id).first()
+
+        sub = round(float(line_in.quantity) * float(line_in.price_unit), 2)
+        tax = round(sub * (float(line_in.tax_percent) / 100.0), 2)
+        tot = round(sub + tax, 2)
+
+        total_untaxed += sub
+        total_tax += tax
+
+        db.add(AccountMoveLine(
+            move_id=move.id,
+            product_id=prod.id if prod else None,
+            name=line_in.name or (prod.name if prod else "Ítem de facturación"),
+            uom_name=line_in.uom_name or (prod.uom_name if prod else "Unidades"),
+            quantity=float(line_in.quantity),
+            price_unit=float(line_in.price_unit),
+            tax_percent=float(line_in.tax_percent),
+            price_subtotal=sub,
+            price_total=tot,
+        ))
+
+    move.amount_untaxed = round(total_untaxed, 2)
+    move.amount_tax = round(total_tax, 2)
+    move.amount_total = round(total_untaxed + total_tax, 2)
+    move.amount_residual = 0.0 if move.move_type == "out_refund" else move.amount_total
+
+    db.commit()
+    db.refresh(move)
+    return move
+
+
+@router.post("/{invoice_id}/credit-debit-note", response_model=AccountMoveOut)
+def create_credit_or_debit_note(
+    invoice_id: int,
+    note_in: CreditDebitNoteCreate,
+    db: Session = Depends(get_db),
+):
+    """Genera una Nota Crédito (out_refund) o Nota Débito (out_debit) electrónica vinculada a una factura."""
+    origin = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not origin:
+        raise HTTPException(status_code=404, detail="Factura original no encontrada")
+    if origin.move_type != "out_invoice":
+        raise HTTPException(status_code=400, detail="Las notas crédito/débito solo pueden aplicarse a facturas de venta")
+    if origin.state != "posted":
+        raise HTTPException(status_code=400, detail="Solo puedes emitir notas sobre facturas publicadas")
+
+    if note_in.note_type not in ("out_refund", "out_debit"):
+        raise HTTPException(status_code=400, detail="note_type debe ser 'out_refund' (Nota Crédito) o 'out_debit' (Nota Débito)")
+
+    is_nc = note_in.note_type == "out_refund"
+    seq_code = "account.move.nc" if is_nc else "account.move.nd"
+    seq = db.query(IrSequence).filter(IrSequence.code == seq_code).first()
+    if not seq:
+        seq = IrSequence(
+            code=seq_code,
+            name="Notas Crédito" if is_nc else "Notas Débito",
+            prefix="NC-2026-" if is_nc else "ND-2026-",
+            padding=4,
+            next_number=1,
+        )
+        db.add(seq)
+        db.commit()
+
+    note_name = IrSequence.get_next(db, seq_code)
+    orig_ref_num = origin.dian_stamp.dian_number if origin.dian_stamp and origin.dian_stamp.dian_number else origin.name
+
+    note = AccountMove(
+        name=note_name,
+        move_type=note_in.note_type,
+        partner_id=origin.partner_id,
+        origin_invoice_id=origin.id,
+        invoice_origin=orig_ref_num,
+        invoice_date=date.today(),
+        invoice_date_due=date.today(),
+        state="posted" if note_in.auto_post else "draft",
+        payment_state="paid" if is_nc else "not_paid",
+        payment_form=origin.payment_form or "1",
+        payment_means_code=origin.payment_means_code or "10",
+        discrepancy_code=note_in.discrepancy_code,
+        discrepancy_reason=note_in.discrepancy_reason,
+        narration=f"{'Nota Crédito' if is_nc else 'Nota Débito'} aplicada a {orig_ref_num}: {note_in.discrepancy_reason}",
+    )
+    db.add(note)
+    db.flush()
+
+    source_lines = note_in.lines
+    total_untaxed = 0.0
+    total_tax = 0.0
+
+    if source_lines:
+        for l_in in source_lines:
+            sub = round(float(l_in.quantity) * float(l_in.price_unit), 2)
+            tax = round(sub * (float(l_in.tax_percent) / 100.0), 2)
+            tot = round(sub + tax, 2)
+            total_untaxed += sub
+            total_tax += tax
+            db.add(AccountMoveLine(
+                move_id=note.id,
+                product_id=l_in.product_id,
+                name=l_in.name,
+                uom_name=l_in.uom_name or "Unidades",
+                quantity=float(l_in.quantity),
+                price_unit=float(l_in.price_unit),
+                tax_percent=float(l_in.tax_percent),
+                price_subtotal=sub,
+                price_total=tot,
+            ))
+    else:
+        for ol in origin.invoice_lines:
+            total_untaxed += float(ol.price_subtotal or 0.0)
+            total_tax += round(float(ol.price_total or 0.0) - float(ol.price_subtotal or 0.0), 2)
+            db.add(AccountMoveLine(
+                move_id=note.id,
+                product_id=ol.product_id,
+                name=ol.name,
+                uom_name=ol.uom_name or "Unidades",
+                quantity=ol.quantity,
+                price_unit=ol.price_unit,
+                tax_percent=ol.tax_percent,
+                price_subtotal=ol.price_subtotal,
+                price_total=ol.price_total,
+            ))
+
+    note.amount_untaxed = round(total_untaxed, 2)
+    note.amount_tax = round(total_tax, 2)
+    note.amount_total = round(total_untaxed + total_tax, 2)
+    note.amount_residual = 0.0 if is_nc else note.amount_total
+
+    # Si es Nota Crédito por anulación total (código 2), ajustar saldo pendiente de factura original
+    if is_nc and note_in.discrepancy_code == "2" and note.amount_total >= origin.amount_residual:
+        origin.amount_residual = 0.0
+        origin.payment_state = "paid"
+
+    db.commit()
+    db.refresh(note)
+    return note
 
 
 @router.get("/{invoice_id}", response_model=AccountMoveOut)
 def get_invoice(invoice_id: int, db: Session = Depends(get_db)):
     inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Factura no encontrada")
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
     return inv
 
 
 @router.post("/{invoice_id}/post", response_model=AccountMoveOut)
 def post_invoice(invoice_id: int, db: Session = Depends(get_db)):
-    """Publica / Confirma la factura de cliente."""
+    """Publica / Confirma el documento (Factura, Nota Crédito o Nota Débito)."""
     inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Factura no encontrada")
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
     if inv.state == "posted":
-        raise HTTPException(status_code=400, detail="La factura ya está publicada")
+        raise HTTPException(status_code=400, detail="El documento ya está publicado")
 
     inv.state = "posted"
     if not inv.invoice_date:
@@ -158,11 +461,10 @@ def register_payment(invoice_id: int, payment_in: AccountPaymentCreate, db: Sess
         amount=payment_in.amount,
         payment_date=date.today(),
         payment_method=payment_in.payment_method,
-        memo=payment_in.memo or f"Cobro de {inv.name}"
+        memo=payment_in.memo or f"Cobro de {inv.name}",
     )
     db.add(payment)
 
-    # Actualizar monto residual y estado de pago
     new_residual = round(inv.amount_residual - payment_in.amount, 2)
     if new_residual <= 0.001:
         inv.amount_residual = 0.0
@@ -176,14 +478,152 @@ def register_payment(invoice_id: int, payment_in: AccountPaymentCreate, db: Sess
     return payment
 
 
-@router.delete("/{invoice_id}")
-def delete_invoice(invoice_id: int, db: Session = Depends(get_db)):
-    """Elimina una factura de cliente y restablece el estado del pedido de venta si aplica."""
+# ==============================================================================
+# EMISIÓN ELECTRÓNICA DIAN, DESCARGAS (PDF, XML, ATTACHED, QR, ZIP) Y CORREO
+# ==============================================================================
+
+@router.post("/{invoice_id}/emit-dian", response_model=DianInvoiceStampOut)
+def emit_invoice_dian(invoice_id: int, db: Session = Depends(get_db)):
+    """Firma XAdES-EPES y emite el documento electrónico directamente a la DIAN (Software Propio)."""
     inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
     if not inv:
-        raise HTTPException(status_code=404, detail="Factura no encontrada")
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+    if inv.state != "posted":
+        raise HTTPException(status_code=400, detail="Solo se pueden emitir a la DIAN documentos en estado Publicado")
 
-    # Si la factura venía de un pedido de venta, restablecer estado del pedido
+    try:
+        stamp = emit_document_to_dian(db, inv)
+        return stamp
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error al emitir documento a la DIAN: {str(e)}")
+
+
+@router.post("/{invoice_id}/dian-status")
+def check_dian_status(invoice_id: int, db: Session = Depends(get_db)):
+    """Consulta el estado actual de un documento emitido en el Web Service de la DIAN."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+    try:
+        return query_dian_status(db, inv)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error consultando estado en DIAN: {str(e)}")
+
+
+@router.get("/{invoice_id}/dian-xml")
+def get_invoice_dian_xml(invoice_id: int, db: Session = Depends(get_db)):
+    """Descarga el XML UBL 2.1 oficial firmado con XAdES-EPES."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv or not inv.dian_stamp or not inv.dian_stamp.xml_content:
+        raise HTTPException(status_code=404, detail="XML UBL 2.1 no encontrado. Emite primero el documento a la DIAN.")
+
+    filename = f"{(inv.dian_stamp.dian_number or inv.name).replace('/', '-')}_UBL21.xml"
+    return Response(
+        content=inv.dian_stamp.xml_content.encode("utf-8"),
+        media_type="application/xml",
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+@router.get("/{invoice_id}/attached-document")
+def get_invoice_attached_document(invoice_id: int, db: Session = Depends(get_db)):
+    """Descarga el AttachedDocument XML oficial DIAN para entrega al cliente."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv or not inv.dian_stamp or not inv.dian_stamp.attached_document_xml:
+        raise HTTPException(status_code=404, detail="AttachedDocument no disponible. Emite primero el documento a la DIAN.")
+
+    filename = f"AttachedDocument_{(inv.dian_stamp.dian_number or inv.name).replace('/', '-')}.xml"
+    return Response(
+        content=inv.dian_stamp.attached_document_xml.encode("utf-8"),
+        media_type="application/xml",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/{invoice_id}/pdf")
+def get_invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
+    """Genera y entrega la Representación Gráfica en PDF con Código QR oficial DIAN y CUFE."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+
+    config = get_or_create_dian_config(db)
+    origin_inv = db.query(AccountMove).filter(AccountMove.id == inv.origin_invoice_id).first() if inv.origin_invoice_id else None
+    pdf_bytes = generate_invoice_pdf_bytes(config, inv, origin_invoice=origin_inv)
+    doc_num = (inv.dian_stamp.dian_number if inv.dian_stamp and inv.dian_stamp.dian_number else inv.name).replace("/", "-")
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="Factura_{doc_num}.pdf"'},
+    )
+
+
+@router.get("/{invoice_id}/qr")
+def get_invoice_qr(invoice_id: int, db: Session = Depends(get_db)):
+    """Retorna la imagen PNG del Código QR oficial DIAN para previsualización en la interfaz."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv or not inv.dian_stamp:
+        raise HTTPException(status_code=404, detail="QR no disponible; el documento aún no ha sido emitido a la DIAN.")
+
+    png_bytes = generate_qr_png_bytes(inv.dian_stamp.qr_data or inv.dian_stamp.cufe or "")
+    return Response(content=png_bytes, media_type="image/png")
+
+
+@router.get("/{invoice_id}/zip")
+def get_invoice_zip(invoice_id: int, db: Session = Depends(get_db)):
+    """Descarga el paquete ZIP oficial para el cliente (PDF + AttachedDocument XML), igual que Siigo."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+
+    config = get_or_create_dian_config(db)
+    origin_inv = db.query(AccountMove).filter(AccountMove.id == inv.origin_invoice_id).first() if inv.origin_invoice_id else None
+    zip_bytes = build_client_delivery_zip(config, inv, origin_invoice=origin_inv)
+    doc_num = (inv.dian_stamp.dian_number if inv.dian_stamp and inv.dian_stamp.dian_number else inv.name).replace("/", "-")
+
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{doc_num}_DIAN.zip"'},
+    )
+
+
+@router.post("/{invoice_id}/send-email")
+def send_invoice_by_email(invoice_id: int, payload: SendInvoiceEmailIn, db: Session = Depends(get_db)):
+    """Envía por correo SMTP al cliente el paquete ZIP con PDF + AttachedDocument XML."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+
+    config = get_or_create_dian_config(db)
+    origin_inv = db.query(AccountMove).filter(AccountMove.id == inv.origin_invoice_id).first() if inv.origin_invoice_id else None
+    try:
+        return send_electronic_invoice_email(
+            db=db,
+            config=config,
+            move=inv,
+            recipient_email=payload.recipient_email,
+            custom_message=payload.custom_message,
+            origin_invoice=origin_inv,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error enviando correo SMTP: {str(e)}")
+
+
+@router.delete("/{invoice_id}")
+def delete_invoice(invoice_id: int, db: Session = Depends(get_db)):
+    """Elimina un documento de facturación y restablece el estado del pedido de venta si aplica."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+
     if inv.sale_order_id:
         so = db.query(SaleOrder).filter(SaleOrder.id == inv.sale_order_id).first()
         if so:
@@ -195,5 +635,4 @@ def delete_invoice(invoice_id: int, db: Session = Depends(get_db)):
     db.delete(inv)
     db.commit()
 
-    return {"message": f"Factura {inv_name} eliminada con éxito", "id": invoice_id}
-
+    return {"message": f"Documento {inv_name} eliminado con éxito", "id": invoice_id}
