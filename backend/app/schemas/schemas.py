@@ -166,13 +166,15 @@ class AccountMoveLineCreate(BaseModel):
 
 class AccountMoveCreate(BaseModel):
     partner_id: int
-    move_type: str = "out_invoice"  # out_invoice, out_refund, out_debit
+    move_type: str = "out_invoice"  # out_invoice, out_refund, out_debit, in_invoice
     invoice_date: Optional[date] = None
     invoice_date_due: Optional[date] = None
     payment_form: str = "1"  # 1: Contado, 2: Crédito
     payment_means_code: str = "10"  # 10: Efectivo, 42: Transferencia, 48: Tarjeta Crédito, 49: Tarjeta Débito
+    invoice_origin: Optional[str] = None  # Referencia externa (ej. N° factura proveedor)
     narration: Optional[str] = None
     auto_post: bool = False
+    update_product_cost: bool = True  # Para compras: actualizar costo estándar en inventario
     lines: List[AccountMoveLineCreate]
 
 

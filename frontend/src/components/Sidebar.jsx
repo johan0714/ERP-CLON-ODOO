@@ -13,7 +13,9 @@ import {
   MapPin,
   HelpCircle,
   FileText,
-  X
+  X,
+  Wallet,
+  PackagePlus,
 } from 'lucide-react';
 
 export default function Sidebar({
@@ -74,6 +76,20 @@ export default function Sidebar({
           subView: 'invoices',
           label: 'Facturación & Cobros',
           icon: Receipt,
+          badge: null
+        },
+        {
+          id: 'invoicing',
+          subView: 'receivables',
+          label: 'Cartera Clientes (CxC)',
+          icon: Wallet,
+          badge: null
+        },
+        {
+          id: 'invoicing',
+          subView: 'purchases',
+          label: 'Compras & Proveedores',
+          icon: PackagePlus,
           badge: null
         }
       ]

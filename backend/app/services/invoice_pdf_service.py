@@ -825,16 +825,21 @@ def generate_payment_receipt_pdf_bytes(
     else:
         left_h = issuer_block
 
+    is_supplier_bill = move.move_type == "in_invoice"
+    rc_header_title = "COMPROBANTE DE EGRESO" if is_supplier_bill else "RECIBO DE CAJA / PAGO"
+    rc_accent = colors.HexColor("#1d4ed8") if is_supplier_bill else emerald
+    rc_box_num_style = ParagraphStyle("rc_bn2", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=13, leading=16, textColor=rc_accent, alignment=1)
+
     rc_box = Table(
         [
-            [Paragraph("RECIBO DE CAJA / PAGO", s_box_title)],
-            [Paragraph(f"N° {payment.name}", s_box_num)],
+            [Paragraph(rc_header_title, s_box_title)],
+            [Paragraph(f"N° {payment.name}", rc_box_num_style)],
             [Paragraph(f"<b>Fecha Pago:</b> {payment.payment_date}<br/><b>Medio:</b> {method_txt}", ParagraphStyle("rcd", parent=s_small, alignment=1))],
         ],
         colWidths=[7.0 * cm],
     )
     rc_box.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (0, 0), emerald),
+        ("BACKGROUND", (0, 0), (0, 0), rc_accent),
         ("BACKGROUND", (0, 1), (0, 2), light_bg),
         ("BOX", (0, 0), (-1, -1), 0.8, border_col),
         ("TOPPADDING", (0, 0), (-1, -1), 5),
@@ -846,20 +851,22 @@ def generate_payment_receipt_pdf_bytes(
     story.append(hdr)
     story.append(Spacer(1, 5 * mm))
 
-    # Recibido de + Valor en números y letras
+    # Recibido de / Pagado a + Valor en números y letras
     partner = move.partner
+    party_label = "PAGADO A (PROVEEDOR):" if is_supplier_bill else "RECIBIDO DE:"
+    val_label = "VALOR PAGADO (COP)" if is_supplier_bill else "VALOR RECIBIDO (COP)"
     info_tbl = Table(
         [
             [
                 Paragraph(
-                    f"<b>RECIBIDO DE:</b> {partner.name if partner else 'Cliente'}<br/>"
+                    f"<b>{party_label}</b> {partner.name if partner else 'Tercero'}<br/>"
                     f"<b>NIT / C.C.:</b> {partner.vat if partner and partner.vat else '-'}<br/>"
-                    f"<b>Concepto / Referencia:</b> {payment.memo or f'Abono a factura {doc_ref}'}",
+                    f"<b>Concepto / Referencia:</b> {payment.memo or f'Pago a documento {doc_ref}'}",
                     s_small,
                 ),
                 Paragraph(
-                    f"<b>VALOR RECIBIDO (COP)</b><br/>"
-                    f"<font size='14' color='#047857'><b>{_fmt_cop(payment.amount)}</b></font>",
+                    f"<b>{val_label}</b><br/>"
+                    f"<font size='14' color='{'#1d4ed8' if is_supplier_bill else '#047857'}'><b>{_fmt_cop(payment.amount)}</b></font>",
                     ParagraphStyle("rv", parent=s_small, alignment=2),
                 ),
             ],
@@ -938,6 +945,187 @@ def generate_payment_receipt_pdf_bytes(
         ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]))
     story.append(sig_tbl)
+
+    doc.build(story)
+    return buffer.getvalue()
+
+
+# ==============================================================================
+# ESTADO DE CUENTA / CARTERA POR CLIENTE PDF (ESTILO SIIGO)
+# ==============================================================================
+
+def generate_customer_statement_pdf_bytes(
+    config: DianConfig,
+    customer_data: dict,
+    as_of_date: str,
+) -> bytes:
+    """Genera un Estado de Cuenta / Cartera PDF profesional para cobrar saldos pendientes a un cliente."""
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        leftMargin=1.4 * cm,
+        rightMargin=1.4 * cm,
+        topMargin=1.2 * cm,
+        bottomMargin=1.2 * cm,
+        title=f"Estado de Cuenta - {customer_data.get('partner_name', 'Cliente')}",
+    )
+
+    styles = getSampleStyleSheet()
+    primary = colors.HexColor("#1d4ed8")
+    dark = colors.HexColor("#0f172a")
+    muted = colors.HexColor("#475569")
+    light_bg = colors.HexColor("#f8fafc")
+    border_col = colors.HexColor("#cbd5e1")
+    rose = colors.HexColor("#be123c")
+    emerald = colors.HexColor("#047857")
+
+    s_title = ParagraphStyle("st_t", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=dark)
+    s_small = ParagraphStyle("st_s", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=11, textColor=muted)
+    s_bold = ParagraphStyle("st_b", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8, leading=11, textColor=dark)
+    s_th = ParagraphStyle("st_th", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=colors.white)
+    s_th_r = ParagraphStyle("st_thr", parent=s_th, alignment=2)
+    s_td = ParagraphStyle("st_td", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=10.5, textColor=dark)
+    s_td_r = ParagraphStyle("st_tdr", parent=s_td, alignment=2)
+    s_td_rb = ParagraphStyle("st_tdrb", parent=s_bold, alignment=2)
+
+    nit_clean, dv_calc = clean_nit(config.company_nit)
+    dv = config.company_dv or dv_calc
+
+    story = []
+
+    logo_img = _build_logo_flowable(config, max_w_cm=2.8, max_h_cm=1.9)
+    issuer_block = [
+        Paragraph(config.company_name or "Empresa", s_title),
+        Paragraph(
+            f"<b>NIT:</b> {nit_clean}-{dv}<br/>"
+            f"{config.company_address or ''} · {config.company_city_name or ''}<br/>"
+            f"Tel: {config.company_phone or '-'} · Email: {config.company_email or '-'}",
+            s_small,
+        ),
+    ]
+    left_h = Table([[logo_img, issuer_block]], colWidths=[3.1 * cm, 8.3 * cm]) if logo_img else issuer_block
+    if logo_img:
+        left_h.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+
+    right_box = Table(
+        [
+            [Paragraph("ESTADO DE CUENTA / CARTERA", ParagraphStyle("sbt", parent=s_th, fontSize=9.5, alignment=1))],
+            [Paragraph(f"Corte: {as_of_date}", ParagraphStyle("sbd", parent=s_bold, fontSize=10, textColor=primary, alignment=1))],
+            [Paragraph(f"Saldo Total: <b>{_fmt_cop(customer_data.get('total_receivable', 0))}</b>", ParagraphStyle("sbs", parent=s_small, alignment=1))],
+        ],
+        colWidths=[7.2 * cm],
+    )
+    right_box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, 0), primary),
+        ("BACKGROUND", (0, 1), (0, 2), light_bg),
+        ("BOX", (0, 0), (-1, -1), 0.8, border_col),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+
+    hdr = Table([[left_h, right_box]], colWidths=[11.4 * cm, 7.4 * cm])
+    hdr.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    story.append(hdr)
+    story.append(Spacer(1, 4 * mm))
+
+    # Cliente + Resumen Al Día vs Vencido
+    c_box = Table(
+        [[
+            Paragraph(
+                f"<b>CLIENTE:</b> {customer_data.get('partner_name', '')}<br/>"
+                f"<b>NIT / C.C.:</b> {customer_data.get('partner_vat') or '-'}<br/>"
+                f"<b>Contacto:</b> {customer_data.get('partner_phone') or '-'} · {customer_data.get('partner_email') or '-'}",
+                s_small,
+            ),
+            Paragraph(
+                f"<b>Saldo al Día:</b> <font color='#047857'>{_fmt_cop(customer_data.get('current_amount', 0))}</font><br/>"
+                f"<b>Saldo Vencido (Mora):</b> <font color='#be123c'>{_fmt_cop(customer_data.get('overdue_amount', 0))}</font><br/>"
+                f"<b>TOTAL POR PAGAR:</b> <b>{_fmt_cop(customer_data.get('total_receivable', 0))}</b>",
+                ParagraphStyle("cr", parent=s_small, alignment=2),
+            ),
+        ]],
+        colWidths=[11.2 * cm, 7.6 * cm],
+    )
+    c_box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+        ("BOX", (0, 0), (-1, -1), 0.6, border_col),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    story.append(c_box)
+    story.append(Spacer(1, 4 * mm))
+
+    # Tabla de Facturas Pendientes
+    rows = [[
+        Paragraph("Factura", s_th),
+        Paragraph("Expedición", s_th),
+        Paragraph("Vencimiento", s_th),
+        Paragraph("Estado / Mora", s_th),
+        Paragraph("Total Factura", s_th_r),
+        Paragraph("Abonado", s_th_r),
+        Paragraph("Saldo Pendiente", s_th_r),
+    ]]
+    for inv in customer_data.get("invoices", []):
+        mora = inv.get("days_overdue", 0)
+        mora_html = f"<font color='#be123c'><b>Vencida ({mora} d)</b></font>" if mora > 0 else "<font color='#047857'>Al día</font>"
+        rows.append([
+            Paragraph(f"<b>{inv.get('dian_number') or inv.get('name')}</b>", s_td),
+            Paragraph(str(inv.get("invoice_date")), s_td),
+            Paragraph(str(inv.get("invoice_date_due")), s_td),
+            Paragraph(mora_html, s_td),
+            Paragraph(_fmt_cop(inv.get("amount_total")), s_td_r),
+            Paragraph(_fmt_cop(inv.get("amount_paid")), s_td_r),
+            Paragraph(_fmt_cop(inv.get("amount_residual")), ParagraphStyle("sr", parent=s_td_rb, textColor=rose if mora > 0 else dark)),
+        ])
+
+    tbl = Table(rows, colWidths=[3.3 * cm, 2.2 * cm, 2.3 * cm, 2.7 * cm, 2.7 * cm, 2.6 * cm, 3.0 * cm], repeatRows=1)
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), dark),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, light_bg]),
+        ("GRID", (0, 0), (-1, -1), 0.4, border_col),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(tbl)
+    story.append(Spacer(1, 3.5 * mm))
+
+    story.append(Table(
+        [[Paragraph(f"<b>SALDO TOTAL EN LETRAS:</b> SON {number_to_cop_words(customer_data.get('total_receivable', 0))}", s_bold)]],
+        colWidths=[18.8 * cm],
+        style=TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+            ("BOX", (0, 0), (-1, -1), 0.5, border_col),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ]),
+    ))
+
+    if config.bank_info:
+        story.append(Spacer(1, 3.5 * mm))
+        story.append(Table(
+            [[Paragraph(f"<b>Datos Bancarios para realizar su pago:</b><br/>{config.bank_info.replace(chr(10), '<br/>')}", s_small)]],
+            colWidths=[18.8 * cm],
+            style=TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eff6ff")),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#bfdbfe")),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ]),
+        ))
+
+    story.append(Spacer(1, 4 * mm))
+    story.append(Paragraph(
+        f"Agradecemos confirmar su pago enviando el soporte al correo {config.company_email or ''} · {config.company_name}",
+        ParagraphStyle("stf", parent=s_small, alignment=1),
+    ))
 
     doc.build(story)
     return buffer.getvalue()

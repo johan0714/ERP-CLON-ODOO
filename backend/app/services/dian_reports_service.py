@@ -132,7 +132,9 @@ def _query_moves_for_report(
     move_type: str = "all",
 ) -> List[AccountMove]:
     q = db.query(AccountMove)
-    if move_type and move_type != "all":
+    if move_type == "all":
+        q = q.filter(AccountMove.move_type.in_(["out_invoice", "out_refund", "out_debit"]))
+    elif move_type:
         q = q.filter(AccountMove.move_type == move_type)
     if date_from:
         q = q.filter(AccountMove.invoice_date >= date_from)
@@ -489,4 +491,99 @@ def get_habilitacion_progress(db: Session, config: DianConfig) -> Dict[str, Any]
         "credit_notes": {"done": nc_done, "target": nc_target},
         "debit_notes": {"done": nd_done, "target": nd_target},
         "requirements": requirements,
+    }
+
+
+# ==============================================================================
+# CARTERA POR CLIENTE (CUENTAS POR COBRAR + EDADES DE MORA)
+# ==============================================================================
+
+def get_customer_receivables(db: Session, partner_id: Optional[int] = None) -> Dict[str, Any]:
+    """Agrupa las facturas pendientes de cobro por cliente, calculando saldo al día y en mora."""
+    today = datetime.date.today()
+    q = db.query(AccountMove).filter(
+        AccountMove.move_type.in_(["out_invoice", "out_debit"]),
+        AccountMove.state == "posted",
+        AccountMove.payment_state != "paid",
+        AccountMove.amount_residual > 0.01,
+    )
+    if partner_id:
+        q = q.filter(AccountMove.partner_id == partner_id)
+
+    open_moves = q.order_by(AccountMove.invoice_date.asc(), AccountMove.id.asc()).all()
+
+    by_partner: Dict[int, Dict[str, Any]] = {}
+    total_receivable = 0.0
+    total_overdue = 0.0
+    total_current = 0.0
+    overdue_invoices_count = 0
+
+    for m in open_moves:
+        pid = m.partner_id
+        partner = m.partner
+        due = m.invoice_date_due or m.invoice_date or today
+        days_overdue = max(0, (today - due).days)
+        residual = round(float(m.amount_residual or 0.0), 2)
+        paid = round(max(0.0, float(m.amount_total or 0.0) - residual), 2)
+
+        total_receivable += residual
+        if days_overdue > 0:
+            total_overdue += residual
+            overdue_invoices_count += 1
+        else:
+            total_current += residual
+
+        if pid not in by_partner:
+            by_partner[pid] = {
+                "partner_id": pid,
+                "partner_name": partner.name if partner else "Cliente",
+                "partner_vat": partner.vat if partner else "",
+                "partner_phone": partner.phone if partner else "",
+                "partner_email": partner.email if partner else "",
+                "partner_city": partner.city if partner else "",
+                "invoices_count": 0,
+                "overdue_count": 0,
+                "max_days_overdue": 0,
+                "current_amount": 0.0,
+                "overdue_amount": 0.0,
+                "total_receivable": 0.0,
+                "invoices": [],
+            }
+
+        entry = by_partner[pid]
+        entry["invoices_count"] += 1
+        entry["total_receivable"] = round(entry["total_receivable"] + residual, 2)
+        if days_overdue > 0:
+            entry["overdue_count"] += 1
+            entry["overdue_amount"] = round(entry["overdue_amount"] + residual, 2)
+            entry["max_days_overdue"] = max(entry["max_days_overdue"], days_overdue)
+        else:
+            entry["current_amount"] = round(entry["current_amount"] + residual, 2)
+
+        entry["invoices"].append({
+            "id": m.id,
+            "name": m.name,
+            "dian_number": m.dian_stamp.dian_number if m.dian_stamp and m.dian_stamp.dian_number else m.name,
+            "invoice_date": str(m.invoice_date),
+            "invoice_date_due": str(due),
+            "days_overdue": days_overdue,
+            "amount_total": round(float(m.amount_total or 0.0), 2),
+            "amount_paid": paid,
+            "amount_residual": residual,
+            "payment_state": m.payment_state,
+        })
+
+    customers_list = sorted(by_partner.values(), key=lambda x: (-x["overdue_amount"], -x["total_receivable"]))
+
+    return {
+        "as_of_date": str(today),
+        "summary": {
+            "total_receivable": round(total_receivable, 2),
+            "total_overdue": round(total_overdue, 2),
+            "total_current": round(total_current, 2),
+            "customers_count": len(customers_list),
+            "open_invoices_count": len(open_moves),
+            "overdue_invoices_count": overdue_invoices_count,
+        },
+        "customers": customers_list,
     }

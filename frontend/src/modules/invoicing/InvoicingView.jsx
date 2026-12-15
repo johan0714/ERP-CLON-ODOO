@@ -6,6 +6,8 @@ import { getPresentationBadge } from '../inventory/InventoryView';
 import DianConfigModal from './DianConfigModal';
 import InvoiceCreateModal from './InvoiceCreateModal';
 import CreditDebitNoteModal from './CreditDebitNoteModal';
+import PurchaseCreateModal from './PurchaseCreateModal';
+import ReceivablesPanel from './ReceivablesPanel';
 import {
   CreditCard,
   ArrowLeft,
@@ -30,6 +32,7 @@ import {
   FileSpreadsheet,
   Info,
   Printer,
+  PackagePlus,
 } from 'lucide-react';
 
 const MODE_BADGES = {
@@ -64,6 +67,14 @@ function getDocMeta(moveType) {
       codeLabel: 'CUDE',
     };
   }
+  if (moveType === 'in_invoice') {
+    return {
+      short: 'Compra Prov.',
+      full: 'Factura de Compra a Proveedor (CxP)',
+      badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      codeLabel: 'REF',
+    };
+  }
   return {
     short: 'Factura',
     full: 'Factura Electrónica de Venta (01)',
@@ -72,8 +83,21 @@ function getDocMeta(moveType) {
   };
 }
 
-export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
+function getDaysOverdue(inv) {
+  if (!inv || inv.state !== 'posted' || inv.payment_state === 'paid' || inv.move_type === 'out_refund') return 0;
+  const dueStr = inv.invoice_date_due || inv.invoice_date;
+  if (!dueStr) return 0;
+  const due = new Date(`${dueStr}T00:00:00`);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.floor((today - due) / (1000 * 60 * 60 * 24));
+  return diff > 0 ? diff : 0;
+}
+
+export default function InvoicingView({ subView = 'invoices', defaultInvoiceId = null, onHome }) {
+  const [section, setSection] = useState(subView || 'invoices'); // invoices | receivables | purchases
   const [invoices, setInvoices] = useState([]);
+  const [purchases, setPurchases] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // all, out_invoice, out_refund, out_debit
@@ -82,6 +106,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
   // Modales
   const [dianModalOpen, setDianModalOpen] = useState(false);
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
@@ -129,7 +154,13 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
   const [copiedCufe, setCopiedCufe] = useState(false);
 
   useEffect(() => {
+    setSection(subView || 'invoices');
+    setSelectedInvoice(null);
+  }, [subView]);
+
+  useEffect(() => {
     fetchInvoices();
+    fetchPurchases();
     fetchDianConfig();
   }, []);
 
@@ -160,6 +191,15 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
     }
   };
 
+  const fetchPurchases = async () => {
+    try {
+      const res = await api.get('/invoicing/', { params: { move_type: 'in_invoice' } });
+      setPurchases(res.data || []);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   const fetchPreflight = async (invId) => {
     try {
       const res = await api.get(`/invoicing/${invId}/preflight`);
@@ -174,7 +214,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
       setPreflight(null);
       const res = await api.get(`/invoicing/${invId}`);
       setSelectedInvoice(res.data);
-      if (!res.data.dian_stamp || res.data.dian_stamp.status !== 'accepted') {
+      if (res.data.move_type !== 'in_invoice' && (!res.data.dian_stamp || res.data.dian_stamp.status !== 'accepted')) {
         fetchPreflight(invId);
       }
     } catch {
@@ -213,8 +253,9 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
     try {
       const res = await api.post(`/invoicing/${selectedInvoice.id}/post`);
       setSelectedInvoice(res.data);
-      fetchPreflight(selectedInvoice.id);
+      if (res.data.move_type !== 'in_invoice') fetchPreflight(selectedInvoice.id);
       fetchInvoices();
+      fetchPurchases();
     } catch (err) {
       alert('Error al publicar: ' + (err.response?.data?.detail || err.message));
     }
@@ -279,6 +320,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
         setSelectedInvoice(null);
       }
       fetchInvoices();
+      fetchPurchases();
     } catch (err) {
       alert('Error eliminando documento: ' + (err.response?.data?.detail || err.message));
     }
@@ -303,6 +345,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
       const updated = await api.get(`/invoicing/${selectedInvoice.id}`);
       setSelectedInvoice(updated.data);
       fetchInvoices();
+      fetchPurchases();
     } catch (err) {
       alert('Error al registrar el pago: ' + (err.response?.data?.detail || err.message));
     }
@@ -370,17 +413,45 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
         breadcrumbs={
           selectedInvoice
             ? [
-                { label: 'Facturación Electrónica DIAN', onClick: () => setSelectedInvoice(null) },
+                {
+                  label:
+                    section === 'purchases'
+                      ? 'Compras & Proveedores'
+                      : section === 'receivables'
+                      ? 'Cartera Clientes (CxC)'
+                      : 'Facturación Electrónica DIAN',
+                  onClick: () => setSelectedInvoice(null),
+                },
                 { label: selectedInvoice.dian_stamp?.dian_number || selectedInvoice.name },
               ]
-            : [{ label: 'Facturación Electrónica DIAN' }, { label: 'Documentos Electrónicos' }]
+            : [
+                { label: 'Finanzas' },
+                {
+                  label:
+                    section === 'purchases'
+                      ? 'Compras & Proveedores (CxP)'
+                      : section === 'receivables'
+                      ? 'Cartera por Cliente (CxC)'
+                      : 'Facturación Electrónica DIAN',
+                },
+              ]
         }
-        searchTerm={!selectedInvoice ? searchTerm : undefined}
-        onSearchChange={!selectedInvoice ? setSearchTerm : undefined}
+        searchTerm={!selectedInvoice && section !== 'receivables' ? searchTerm : undefined}
+        onSearchChange={!selectedInvoice && section !== 'receivables' ? setSearchTerm : undefined}
         showViewSwitcher={false}
         extraButtons={
           <div className="flex flex-wrap items-center gap-2">
-            {!selectedInvoice && (
+            {!selectedInvoice && section === 'purchases' && (
+              <button
+                onClick={() => setPurchaseModalOpen(true)}
+                className="flex items-center space-x-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              >
+                <PackagePlus className="w-4 h-4" />
+                <span>Nueva Compra</span>
+              </button>
+            )}
+
+            {!selectedInvoice && section === 'invoices' && (
               <>
                 <button
                   onClick={() => setCreateModalOpen(true)}
@@ -431,8 +502,9 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
             const docMeta = getDocMeta(selectedInvoice.move_type);
             const stamp = selectedInvoice.dian_stamp;
             const isInvoice = selectedInvoice.move_type === 'out_invoice';
+            const isPurchase = selectedInvoice.move_type === 'in_invoice';
             const canEmitDian =
-              selectedInvoice.state === 'posted' && (!stamp || stamp.status === 'rejected');
+              !isPurchase && selectedInvoice.state === 'posted' && (!stamp || stamp.status === 'rejected');
 
             return (
               <div className="max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-md overflow-hidden">
@@ -444,7 +516,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                         onClick={handlePostInvoice}
                         className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-xs transition cursor-pointer uppercase tracking-wider"
                       >
-                        Publicar Documento
+                        {isPurchase ? 'Publicar y Sumar Stock' : 'Publicar Documento'}
                       </button>
                     )}
 
@@ -465,7 +537,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                       </button>
                     )}
 
-                    {isInvoice &&
+                    {(isInvoice || isPurchase) &&
                       selectedInvoice.state === 'posted' &&
                       selectedInvoice.payment_state !== 'paid' && (
                         <button
@@ -473,7 +545,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                           className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-xs transition cursor-pointer flex items-center space-x-1.5"
                         >
                           <CreditCard className="w-3.5 h-3.5" />
-                          <span>Registrar Pago</span>
+                          <span>{isPurchase ? 'Registrar Pago a Proveedor' : 'Registrar Pago'}</span>
                         </button>
                       )}
 
@@ -936,6 +1008,130 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
               </div>
             );
           })()
+        ) : section === 'receivables' ? (
+          /* ================================================================
+             VISTA CARTERA POR CLIENTE (CUENTAS POR COBRAR + MORA + PDF)
+             ================================================================ */
+          <ReceivablesPanel onSelectInvoice={(id) => handleSelectInvoice(id)} />
+        ) : section === 'purchases' ? (
+          /* ================================================================
+             VISTA COMPRAS A PROVEEDORES (CXP + ENTRADA AUTOMÁTICA DE STOCK)
+             ================================================================ */
+          (() => {
+            const filteredPurchases = purchases.filter((p) => {
+              if (!searchTerm.trim()) return true;
+              const q = searchTerm.toLowerCase();
+              return (
+                p.name?.toLowerCase().includes(q) ||
+                p.invoice_origin?.toLowerCase().includes(q) ||
+                p.partner?.name?.toLowerCase().includes(q)
+              );
+            });
+            const totalPurchased = purchases.reduce((acc, p) => acc + (p.amount_total || 0), 0);
+            const totalToPay = purchases
+              .filter((p) => p.state === 'posted' && p.payment_state !== 'paid')
+              .reduce((acc, p) => acc + (p.amount_residual || 0), 0);
+            return (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                    <span className="text-[11px] font-bold uppercase text-slate-400">Total Compras Registradas</span>
+                    <div className="text-xl font-black text-slate-900 mt-1">{formatCOP(totalPurchased)}</div>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
+                    <span className="text-[11px] font-bold uppercase text-amber-600">Cuentas por Pagar (CxP)</span>
+                    <div className="text-xl font-black text-amber-700 mt-1">{formatCOP(totalToPay)}</div>
+                  </div>
+                  <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
+                    <span className="text-[11px] font-bold uppercase text-emerald-600">Facturas Proveedor</span>
+                    <div className="text-xl font-black text-emerald-700 mt-1">{purchases.length}</div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+                  <table className="w-full min-w-[760px] text-left text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+                      <tr>
+                        <th className="py-3 px-4">N° Compra</th>
+                        <th className="py-3 px-4">Fact. Proveedor</th>
+                        <th className="py-3 px-4">Proveedor</th>
+                        <th className="py-3 px-4">Fecha / Venc.</th>
+                        <th className="py-3 px-4 text-right">Total</th>
+                        <th className="py-3 px-4 text-right">Por Pagar</th>
+                        <th className="py-3 px-4 text-center">Estado Pago</th>
+                        <th className="py-3 px-4 text-center">Inventario</th>
+                        <th className="py-3 px-4 text-center">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredPurchases.length === 0 ? (
+                        <tr>
+                          <td colSpan="9" className="py-10 text-center text-slate-400">
+                            Aún no has registrado compras a proveedores. Pulsa <b>"Nueva Compra"</b> para ingresar mercancía al inventario y controlar Cuentas por Pagar.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredPurchases.map((p) => (
+                          <tr
+                            key={p.id}
+                            onClick={() => handleSelectInvoice(p.id)}
+                            className="hover:bg-slate-50 cursor-pointer transition-colors"
+                          >
+                            <td className="py-3 px-4 font-mono font-bold text-emerald-700">{p.name}</td>
+                            <td className="py-3 px-4 font-mono text-xs text-slate-600">{p.invoice_origin || '-'}</td>
+                            <td className="py-3 px-4">
+                              <div className="font-semibold text-slate-900">{p.partner?.name}</div>
+                              <div className="text-[11px] text-slate-400 font-mono">{p.partner?.vat || ''}</div>
+                            </td>
+                            <td className="py-3 px-4 text-xs text-slate-500">
+                              <div>{p.invoice_date}</div>
+                              <div className="text-[10px] text-slate-400">Vence: {p.invoice_date_due || p.invoice_date}</div>
+                            </td>
+                            <td className="py-3 px-4 text-right font-black text-slate-900">{formatCOP(p.amount_total)}</td>
+                            <td className="py-3 px-4 text-right font-bold text-amber-700">{formatCOP(p.amount_residual)}</td>
+                            <td className="py-3 px-4 text-center">
+                              <span
+                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                                  p.payment_state === 'paid'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : p.payment_state === 'partial'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-rose-100 text-rose-700'
+                                }`}
+                              >
+                                {p.payment_state === 'paid' ? 'Pagada' : p.payment_state === 'partial' ? 'Abonada' : 'Por Pagar'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                                  p.state === 'posted'
+                                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                    : 'bg-slate-100 text-slate-500'
+                                }`}
+                              >
+                                {p.state === 'posted' ? 'Stock Sumado' : 'Borrador'}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteInvoice(p.id)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                                title="Eliminar compra (revierte stock)"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()
         ) : (
           /* ================================================================
              VISTA LISTADO ESTILO SIIGO (KPIS + TABS + TABLA DOCUMENTOS)
@@ -1049,7 +1245,14 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                             <div className="font-semibold text-slate-900">{inv.partner?.name}</div>
                             <div className="text-[11px] text-slate-400 font-mono">{inv.partner?.vat || ''}</div>
                           </td>
-                          <td className="py-3 px-4 text-xs text-slate-500">{inv.invoice_date}</td>
+                          <td className="py-3 px-4 text-xs text-slate-500">
+                            <div>{inv.invoice_date}</div>
+                            {getDaysOverdue(inv) > 0 && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black">
+                                Vencida ({getDaysOverdue(inv)}d)
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3 px-4 text-center">
                             {inv.dian_stamp?.status === 'accepted' ? (
                               <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
@@ -1404,6 +1607,16 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
         onCreated={(newId) => {
           fetchInvoices();
           fetchDianConfig();
+          handleSelectInvoice(newId);
+        }}
+      />
+
+      {/* Modal Nueva Compra a Proveedor */}
+      <PurchaseCreateModal
+        open={purchaseModalOpen}
+        onClose={() => setPurchaseModalOpen(false)}
+        onCreated={(newId) => {
+          fetchPurchases();
           handleSelectInvoice(newId);
         }}
       />

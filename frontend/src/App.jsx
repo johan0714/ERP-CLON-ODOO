@@ -168,6 +168,7 @@ export default function App() {
 
           {activeApp === 'invoicing' && (
             <InvoicingView
+              subView={activeSubView}
               defaultInvoiceId={selectedInvoiceId}
               currentUser={currentUser}
               onHome={() => handleSelectApp('dashboard', 'main')}

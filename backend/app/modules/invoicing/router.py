@@ -15,6 +15,8 @@ from backend.app.models.models import (
     ProductProduct,
     ResPartner,
     SaleOrder,
+    StockMove,
+    StockPicking,
 )
 from backend.app.schemas.schemas import (
     AccountMoveCreate,
@@ -42,6 +44,7 @@ from backend.app.services.email_service import (
 )
 from backend.app.services.invoice_pdf_service import (
     build_client_delivery_zip,
+    generate_customer_statement_pdf_bytes,
     generate_invoice_pdf_bytes,
     generate_payment_receipt_pdf_bytes,
     generate_pos_ticket_pdf_bytes,
@@ -50,6 +53,7 @@ from backend.app.services.invoice_pdf_service import (
 from backend.app.services.dian_reports_service import (
     build_accounting_report_csv,
     build_accounting_report_xlsx,
+    get_customer_receivables,
     get_habilitacion_progress,
     validate_invoice_preflight,
 )
@@ -297,6 +301,76 @@ def export_accounting_report(
     )
 
 
+@router.get("/reports/receivables")
+def list_customer_receivables(db: Session = Depends(get_db)):
+    """Cartera por Cliente (CxC): agrupa facturas pendientes y calcula saldos al día y en mora."""
+    return get_customer_receivables(db)
+
+
+@router.get("/reports/receivables/{partner_id}/pdf")
+def get_customer_statement_pdf(partner_id: int, db: Session = Depends(get_db)):
+    """Genera el Estado de Cuenta / Cartera PDF de un cliente."""
+    data = get_customer_receivables(db, partner_id=partner_id)
+    if not data["customers"]:
+        raise HTTPException(status_code=404, detail="Este cliente no tiene cartera pendiente de cobro")
+    config = get_or_create_dian_config(db)
+    cust = data["customers"][0]
+    pdf_bytes = generate_customer_statement_pdf_bytes(config, cust, data["as_of_date"])
+    safe_name = (cust["partner_name"] or "Cliente").replace(" ", "_")[:32]
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="Estado_Cuenta_{safe_name}.pdf"'},
+    )
+
+
+def _apply_purchase_stock_entry(db: Session, move: AccountMove, update_cost: bool = True):
+    """Al publicar una factura de compra (in_invoice), suma stock al inventario y crea Remisión de Entrada."""
+    if move.move_type != "in_invoice":
+        return
+    # Evitar duplicar entrada si ya existe remisión para esta compra
+    existing_pick = db.query(StockPicking).filter(StockPicking.origin == move.name, StockPicking.picking_type == "incoming").first()
+    if existing_pick:
+        return
+
+    storable_lines = []
+    for line in move.invoice_lines:
+        if line.product_id:
+            prod = db.query(ProductProduct).filter(ProductProduct.id == line.product_id).first()
+            if prod and prod.type == "product":
+                storable_lines.append((line, prod))
+
+    if not storable_lines:
+        return
+
+    pick_name = IrSequence.get_next(db, "stock.picking.in")
+    picking = StockPicking(
+        name=pick_name,
+        partner_id=move.partner_id,
+        picking_type="incoming",
+        origin=move.name,
+        state="done",
+        date_done=datetime.utcnow(),
+        note=f"Entrada automática por compra {move.name}" + (f" (Fact. Prov. {move.invoice_origin})" if move.invoice_origin else ""),
+    )
+    db.add(picking)
+    db.flush()
+
+    for line, prod in storable_lines:
+        prod.qty_available = round(float(prod.qty_available or 0.0) + float(line.quantity or 0.0), 4)
+        if update_cost and (line.price_unit or 0) > 0:
+            prod.standard_price = float(line.price_unit)
+        db.add(StockMove(
+            picking_id=picking.id,
+            product_id=prod.id,
+            name=line.name,
+            uom_name=line.uom_name or prod.uom_name or "Unidades",
+            product_uom_qty=float(line.quantity or 0.0),
+            quantity_done=float(line.quantity or 0.0),
+            state="done",
+        ))
+
+
 # ==============================================================================
 # CREACIÓN, LISTADO Y GESTIÓN DE FACTURAS, NOTAS CRÉDITO Y NOTAS DÉBITO
 # ==============================================================================
@@ -310,7 +384,9 @@ def list_invoices(
     db: Session = Depends(get_db),
 ):
     query = db.query(AccountMove)
-    if move_type and move_type != "all":
+    if move_type == "all":
+        query = query.filter(AccountMove.move_type.in_(["out_invoice", "out_refund", "out_debit"]))
+    elif move_type:
         query = query.filter(AccountMove.move_type == move_type)
     if state:
         query = query.filter(AccountMove.state == state)
@@ -340,6 +416,12 @@ def create_direct_invoice(inv_in: AccountMoveCreate, db: Session = Depends(get_d
         seq_code = "account.move.nc"
     elif inv_in.move_type == "out_debit":
         seq_code = "account.move.nd"
+    elif inv_in.move_type == "in_invoice":
+        seq_code = "account.move.in"
+        seq_in = db.query(IrSequence).filter(IrSequence.code == seq_code).first()
+        if not seq_in:
+            db.add(IrSequence(code=seq_code, name="Facturas Proveedor", prefix="COMP-2026-", padding=4, next_number=1))
+            db.commit()
 
     inv_name = IrSequence.get_next(db, seq_code)
     inv_date = inv_in.invoice_date or date.today()
@@ -357,6 +439,7 @@ def create_direct_invoice(inv_in: AccountMoveCreate, db: Session = Depends(get_d
         payment_state="not_paid",
         payment_form=inv_in.payment_form or "1",
         payment_means_code=inv_in.payment_means_code or "10",
+        invoice_origin=inv_in.invoice_origin,
         narration=inv_in.narration,
         amount_untaxed=0.0,
         amount_tax=0.0,
@@ -397,6 +480,10 @@ def create_direct_invoice(inv_in: AccountMoveCreate, db: Session = Depends(get_d
     move.amount_tax = round(total_tax, 2)
     move.amount_total = round(total_untaxed + total_tax, 2)
     move.amount_residual = 0.0 if move.move_type == "out_refund" else move.amount_total
+
+    db.flush()
+    if move.move_type == "in_invoice" and move.state == "posted":
+        _apply_purchase_stock_entry(db, move, update_cost=inv_in.update_product_cost)
 
     db.commit()
     db.refresh(move)
@@ -530,6 +617,9 @@ def post_invoice(invoice_id: int, db: Session = Depends(get_db)):
     inv.state = "posted"
     if not inv.invoice_date:
         inv.invoice_date = date.today()
+
+    if inv.move_type == "in_invoice":
+        _apply_purchase_stock_entry(db, inv, update_cost=True)
 
     db.commit()
     db.refresh(inv)
@@ -771,6 +861,18 @@ def delete_invoice(invoice_id: int, db: Session = Depends(get_db)):
             so.invoice_status = "to_invoice" if so.state == "sale" else "no"
             for sol in so.order_lines:
                 sol.qty_invoiced = 0.0
+
+    # Si es factura de compra publicada, revertir la entrada de inventario asociada
+    if inv.move_type == "in_invoice":
+        in_pickings = db.query(StockPicking).filter(StockPicking.origin == inv.name, StockPicking.picking_type == "incoming").all()
+        for pk in in_pickings:
+            for mv in pk.move_lines:
+                if mv.state == "done" and mv.quantity_done > 0:
+                    prod = db.query(ProductProduct).filter(ProductProduct.id == mv.product_id).first()
+                    if prod:
+                        prod.qty_available = max(0.0, round(float(prod.qty_available or 0.0) - float(mv.quantity_done), 4))
+                db.delete(mv)
+            db.delete(pk)
 
     inv_name = inv.name
     db.delete(inv)
