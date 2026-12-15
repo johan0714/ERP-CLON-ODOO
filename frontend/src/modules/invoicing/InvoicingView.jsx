@@ -29,6 +29,7 @@ import {
   Download,
   FileSpreadsheet,
   Info,
+  Printer,
 } from 'lucide-react';
 
 const MODE_BADGES = {
@@ -497,6 +498,17 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                     </a>
 
                     <a
+                      href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/pos-ticket`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5"
+                      title="Imprimir en Tirilla Térmica POS 80mm con QR DIAN (Venta Mostrador)"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-slate-700" />
+                      <span>Tirilla 80mm</span>
+                    </a>
+
+                    <a
                       href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/zip`}
                       target="_blank"
                       rel="noreferrer"
@@ -889,6 +901,7 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                               <th className="py-2 px-3">Método</th>
                               <th className="py-2 px-3">Nota</th>
                               <th className="py-2 px-3 text-right">Importe Pagado</th>
+                              <th className="py-2 px-3 text-center">Comprobante</th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
@@ -900,6 +913,17 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                                 <td className="py-2 px-3 text-slate-500">{p.memo || '-'}</td>
                                 <td className="py-2 px-3 text-right font-bold text-emerald-700">
                                   {formatCOP(p.amount)}
+                                </td>
+                                <td className="py-2 px-3 text-center">
+                                  <a
+                                    href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/payments/${p.id}/pdf`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 text-[11px] font-bold"
+                                  >
+                                    <FileText className="w-3 h-3" />
+                                    <span>Recibo PDF</span>
+                                  </a>
                                 </td>
                               </tr>
                             ))}
@@ -1089,9 +1113,18 @@ export default function InvoicingView({ defaultInvoiceId = null, onHome }) {
                                 target="_blank"
                                 rel="noreferrer"
                                 className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
-                                title="Ver Representación Gráfica PDF"
+                                title="Ver Representación Gráfica PDF Carta"
                               >
                                 <FileText className="w-4 h-4" />
+                              </a>
+                              <a
+                                href={`${api.defaults.baseURL}/invoicing/${inv.id}/pos-ticket`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition"
+                                title="Imprimir Tirilla Térmica POS 80mm"
+                              >
+                                <Printer className="w-4 h-4" />
                               </a>
                               <button
                                 type="button"

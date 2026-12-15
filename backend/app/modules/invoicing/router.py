@@ -43,11 +43,14 @@ from backend.app.services.email_service import (
 from backend.app.services.invoice_pdf_service import (
     build_client_delivery_zip,
     generate_invoice_pdf_bytes,
+    generate_payment_receipt_pdf_bytes,
+    generate_pos_ticket_pdf_bytes,
     generate_qr_png_bytes,
 )
 from backend.app.services.dian_reports_service import (
     build_accounting_report_csv,
     build_accounting_report_xlsx,
+    get_habilitacion_progress,
     validate_invoice_preflight,
 )
 
@@ -211,6 +214,13 @@ def get_nit_dv(nit: str):
     """Calcula el Dígito de Verificación (DV) oficial DIAN para un NIT."""
     nit_clean, dv = clean_nit(nit)
     return {"nit": nit_clean, "dv": dv}
+
+
+@router.get("/dian/habilitacion-progress")
+def get_dian_habilitacion_progress(db: Session = Depends(get_db)):
+    """Retorna el avance del Set de Pruebas DIAN (8 Facturas + 1 Nota Crédito + 1 Nota Débito)."""
+    config = get_or_create_dian_config(db)
+    return get_habilitacion_progress(db, config)
 
 
 @router.post("/dian/upload-logo")
@@ -654,6 +664,43 @@ def get_invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="Factura_{doc_num}.pdf"'},
+    )
+
+
+@router.get("/{invoice_id}/pos-ticket")
+def get_invoice_pos_ticket(invoice_id: int, db: Session = Depends(get_db)):
+    """Genera la Tirilla Térmica POS 80mm con Código QR oficial DIAN para Venta Mostrador."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+
+    config = get_or_create_dian_config(db)
+    pdf_bytes = generate_pos_ticket_pdf_bytes(config, inv)
+    doc_num = (inv.dian_stamp.dian_number if inv.dian_stamp and inv.dian_stamp.dian_number else inv.name).replace("/", "-")
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="Tirilla_POS_{doc_num}.pdf"'},
+    )
+
+
+@router.get("/{invoice_id}/payments/{payment_id}/pdf")
+def get_payment_receipt_pdf(invoice_id: int, payment_id: int, db: Session = Depends(get_db)):
+    """Genera el Recibo de Caja / Comprobante de Pago PDF para entregar al cliente."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Factura no encontrada")
+    payment = db.query(AccountPayment).filter(AccountPayment.id == payment_id, AccountPayment.move_id == invoice_id).first()
+    if not payment:
+        raise HTTPException(status_code=404, detail="Recibo de pago no encontrado")
+
+    config = get_or_create_dian_config(db)
+    pdf_bytes = generate_payment_receipt_pdf_bytes(config, inv, payment)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="Recibo_Caja_{payment.name}.pdf"'},
     )
 
 

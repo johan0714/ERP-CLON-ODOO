@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../../api/client';
 import {
   ShieldCheck,
@@ -55,6 +55,17 @@ export default function DianConfigModal({
   // SMTP Test
   const [testingSmtp, setTestingSmtp] = useState(false);
   const [smtpResult, setSmtpResult] = useState(null);
+
+  // Monitor Set de Pruebas DIAN (8 Facturas + 1 NC + 1 ND)
+  const [habProgress, setHabProgress] = useState(null);
+
+  useEffect(() => {
+    if (!open) return;
+    api
+      .get('/invoicing/dian/habilitacion-progress')
+      .then((res) => setHabProgress(res.data))
+      .catch(() => setHabProgress(null));
+  }, [open, dianConfig.operation_mode]);
 
   if (!open) return null;
 
@@ -941,6 +952,70 @@ export default function DianConfigModal({
           {/* TAB 5: GUÍA PASO A PASO HABILITACIÓN DIAN SIN SIIGO */}
           {activeTab === 'guide' && (
             <div className="space-y-3">
+              {/* Monitor Visual del Set de Pruebas DIAN (8 Facturas + 1 NC + 1 ND) */}
+              {habProgress && (
+                <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-black text-blue-950 text-xs uppercase tracking-wider">
+                        Monitor Set de Pruebas DIAN ({habProgress.tracked_environment === 'habilitacion' ? 'Habilitación En Vivo' : habProgress.tracked_environment === 'produccion' ? 'Producción' : 'Práctica Simulación Local'})
+                      </div>
+                      <p className="text-[11px] text-blue-800">
+                        Requisito estándar DIAN Software Propio: 8 Facturas + 1 Nota Crédito + 1 Nota Débito aceptadas.
+                      </p>
+                    </div>
+                    <span className={`px-3 py-1 rounded-full text-xs font-black ${habProgress.completed ? 'bg-emerald-600 text-white' : 'bg-blue-700 text-white'}`}>
+                      {habProgress.percent}% completado
+                    </span>
+                  </div>
+
+                  <div className="w-full h-2.5 bg-white rounded-full overflow-hidden border border-blue-200">
+                    <div
+                      className={`h-full transition-all ${habProgress.completed ? 'bg-emerald-600' : 'bg-blue-700'}`}
+                      style={{ width: `${habProgress.percent}%` }}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { label: 'Facturas (01)', data: habProgress.invoices },
+                      { label: 'Notas Crédito (91)', data: habProgress.credit_notes },
+                      { label: 'Notas Débito (92)', data: habProgress.debit_notes },
+                    ].map((box) => {
+                      const ok = box.data.done >= box.data.target;
+                      return (
+                        <div key={box.label} className={`p-2.5 rounded-xl border bg-white text-center ${ok ? 'border-emerald-300' : 'border-slate-200'}`}>
+                          <div className="text-[10px] font-bold uppercase text-slate-500">{box.label}</div>
+                          <div className={`text-lg font-black mt-0.5 ${ok ? 'text-emerald-700' : 'text-slate-900'}`}>
+                            {box.data.done} / {box.data.target}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5 text-[11px]">
+                    {[
+                      { ok: habProgress.requirements?.has_certificate, label: 'Certificado .p12' },
+                      { ok: habProgress.requirements?.has_software_credentials, label: 'SoftwareID + PIN' },
+                      { ok: habProgress.requirements?.has_test_set_id, label: 'TestSetId' },
+                      { ok: habProgress.requirements?.has_resolution, label: 'Resolución DIAN' },
+                    ].map((req) => (
+                      <span
+                        key={req.label}
+                        className={`px-2 py-0.5 rounded-lg font-bold border ${
+                          req.ok
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : 'bg-white text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        {req.ok ? '✓' : '○'} {req.label}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950">
                 <div className="font-black text-sm mb-1">
                   Cómo facturar legalmente ante la DIAN sin pagar Siigo ($0 mensualidad)

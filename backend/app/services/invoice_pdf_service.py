@@ -29,7 +29,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from backend.app.models.models import AccountMove, DianConfig
+from backend.app.models.models import AccountMove, AccountPayment, DianConfig
 from backend.app.services.dian_service import (
     PAYMENT_MEANS_LABELS,
     clean_nit,
@@ -588,3 +588,356 @@ def build_client_delivery_zip(
         elif stamp and stamp.xml_content:
             zf.writestr(f"FacturaElectronica_{doc_num}.xml", stamp.xml_content.encode("utf-8"))
     return buf.getvalue()
+
+
+# ==============================================================================
+# TIRILLA TÉRMICA POS 80mm CON CÓDIGO QR OFICIAL DIAN (VENTA MOSTRADOR)
+# ==============================================================================
+
+def generate_pos_ticket_pdf_bytes(
+    config: DianConfig,
+    move: AccountMove,
+) -> bytes:
+    """
+    Genera Representación Gráfica en formato Tirilla Térmica POS de 80mm de ancho,
+    lista para impresoras térmicas de mostrador (Epson, SAT, DigitalPOS, Xprinter).
+    """
+    ticket_width = 80 * mm
+    lines_count = max(1, len(move.invoice_lines or []))
+    has_stamp = bool(move.dian_stamp and move.dian_stamp.cufe)
+    has_logo = bool(config.company_logo_base64)
+    # Altura dinámica holgada para que todo salga en una sola tirilla continua sin cortes
+    ticket_height = (165 + (lines_count * 14) + (48 if has_stamp else 10) + (20 if has_logo else 0) + (18 if config.bank_info else 0)) * mm
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=(ticket_width, ticket_height),
+        leftMargin=4 * mm,
+        rightMargin=4 * mm,
+        topMargin=4 * mm,
+        bottomMargin=4 * mm,
+        title=f"Tirilla POS {move.dian_stamp.dian_number if move.dian_stamp else move.name}",
+    )
+
+    styles = getSampleStyleSheet()
+    s_center_bold = ParagraphStyle("pc_b", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, leading=10.5, alignment=1, textColor=colors.black)
+    s_center = ParagraphStyle("pc", parent=styles["Normal"], fontName="Helvetica", fontSize=7, leading=9, alignment=1, textColor=colors.black)
+    s_left = ParagraphStyle("pl", parent=styles["Normal"], fontName="Helvetica", fontSize=7, leading=9, alignment=0, textColor=colors.black)
+    s_left_bold = ParagraphStyle("pl_b", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.2, leading=9.2, alignment=0, textColor=colors.black)
+    s_right = ParagraphStyle("pr", parent=styles["Normal"], fontName="Helvetica", fontSize=7, leading=9, alignment=2, textColor=colors.black)
+    s_right_bold = ParagraphStyle("pr_b", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8, leading=10, alignment=2, textColor=colors.black)
+    s_mono = ParagraphStyle("pm", parent=styles["Normal"], fontName="Courier", fontSize=5.8, leading=7.2, alignment=1, textColor=colors.black)
+
+    stamp = move.dian_stamp
+    doc_number = stamp.dian_number if stamp and stamp.dian_number else move.name
+    nit_clean, dv_calc = clean_nit(config.company_nit)
+    dv = config.company_dv or dv_calc
+    regime_text = "Responsable de IVA" if (config.company_type_regime or "48") == "48" else "No Responsable de IVA"
+    is_nc = move.move_type == "out_refund"
+    is_nd = move.move_type == "out_debit"
+    doc_title = "NOTA CRÉDITO ELECTRÓNICA" if is_nc else ("NOTA DÉBITO ELECTRÓNICA" if is_nd else "FACTURA ELECTRÓNICA DE VENTA")
+
+    usable_w = 72 * mm
+    dash = Paragraph("-" * 48, s_center)
+
+    story = []
+
+    logo = _build_logo_flowable(config, max_w_cm=3.2, max_h_cm=1.5)
+    if logo:
+        logo.hAlign = "CENTER"
+        story.append(logo)
+        story.append(Spacer(1, 1.5 * mm))
+
+    story.append(Paragraph((config.company_name or "EMPRESA").upper(), s_center_bold))
+    story.append(Paragraph(f"NIT: {nit_clean}-{dv} · {regime_text}", s_center))
+    if config.company_address:
+        story.append(Paragraph(f"{config.company_address} · {config.company_city_name or ''}", s_center))
+    if config.company_phone:
+        story.append(Paragraph(f"Tel: {config.company_phone}", s_center))
+
+    env_mode = (stamp.environment if stamp else config.operation_mode) or "simulation"
+    if env_mode != "produccion":
+        story.append(Spacer(1, 1 * mm))
+        story.append(Paragraph(f"*** {'SIMULACIÓN LOCAL' if env_mode == 'simulation' else 'HABILITACIÓN DIAN'} ***", s_center_bold))
+
+    story.append(dash)
+    story.append(Paragraph(doc_title, s_center_bold))
+    story.append(Paragraph(f"N° {doc_number}", ParagraphStyle("pn", parent=s_center_bold, fontSize=10, leading=12)))
+    issue_time = stamp.issue_time[:8] if stamp and stamp.issue_time else "00:00:00"
+    story.append(Paragraph(f"Fecha: {move.invoice_date} {issue_time}", s_center))
+    pay_form = "Contado" if (move.payment_form or "1") == "1" else "Crédito"
+    pay_means = PAYMENT_MEANS_LABELS.get(move.payment_means_code or "10", "Efectivo")
+    story.append(Paragraph(f"Pago: {pay_form} · {pay_means}", s_center))
+    story.append(dash)
+
+    partner = move.partner
+    story.append(Paragraph(f"<b>Cliente:</b> {partner.name if partner else 'Consumidor Final'}", s_left))
+    story.append(Paragraph(f"<b>NIT/CC:</b> {partner.vat if partner and partner.vat else '222222222222'}", s_left))
+    story.append(dash)
+
+    # Tabla compacta de ítems
+    rows = [[
+        Paragraph("<b>DESCRIPCIÓN</b>", s_left),
+        Paragraph("<b>CANT</b>", s_right),
+        Paragraph("<b>TOTAL</b>", s_right),
+    ]]
+    for line in move.invoice_lines:
+        rate = float(line.tax_percent if line.tax_percent is not None else 19.0)
+        iva_tag = "Sin IVA" if rate == 0 else f"IVA {rate:g}%"
+        desc = f"<b>{line.name}</b><br/>{line.uom_name or 'Und'} · {_fmt_cop(line.price_unit)} ({iva_tag})"
+        rows.append([
+            Paragraph(desc, s_left),
+            Paragraph(f"{float(line.quantity):g}", s_right),
+            Paragraph(_fmt_cop(line.price_total), s_right),
+        ])
+
+    tbl = Table(rows, colWidths=[43 * mm, 10 * mm, 19 * mm])
+    tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.5, colors.black),
+    ]))
+    story.append(tbl)
+    story.append(dash)
+
+    # Desglose IVA + Totales
+    grouped = _group_taxes_by_rate(move.invoice_lines)
+    tot_rows = []
+    for rate, (b_amt, t_amt) in sorted(grouped.items(), reverse=True):
+        lbl = "Base Sin IVA (0%):" if rate == 0 else f"Base IVA {rate:g}%:"
+        tot_rows.append([Paragraph(lbl, s_left), Paragraph(_fmt_cop(b_amt), s_right)])
+        if rate > 0:
+            tot_rows.append([Paragraph(f"Valor IVA {rate:g}%:", s_left), Paragraph(_fmt_cop(t_amt), s_right)])
+
+    tot_rows.append([Paragraph("<b>SUBTOTAL:</b>", s_left_bold), Paragraph(f"<b>{_fmt_cop(move.amount_untaxed)}</b>", s_right)])
+    tot_rows.append([Paragraph("<b>TOTAL IVA:</b>", s_left_bold), Paragraph(f"<b>{_fmt_cop(move.amount_tax)}</b>", s_right)])
+    tot_rows.append([Paragraph("<b>TOTAL A PAGAR:</b>", ParagraphStyle("pt", parent=s_left_bold, fontSize=8.8)), Paragraph(f"<b>{_fmt_cop(move.amount_total)}</b>", ParagraphStyle("ptv", parent=s_right_bold, fontSize=9.2))])
+
+    tot_tbl = Table(tot_rows, colWidths=[44 * mm, 28 * mm])
+    tot_tbl.setStyle(TableStyle([
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 1),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+        ("LINEABOVE", (0, -1), (-1, -1), 0.7, colors.black),
+    ]))
+    story.append(tot_tbl)
+    story.append(Spacer(1, 1.5 * mm))
+    story.append(Paragraph(f"SON: {number_to_cop_words(move.amount_total)}", ParagraphStyle("pw", parent=s_center, fontSize=6.2, leading=7.8)))
+
+    if config.bank_info:
+        story.append(dash)
+        story.append(Paragraph(config.bank_info.replace("\n", "<br/>"), s_center))
+
+    story.append(dash)
+
+    # QR DIAN + CUFE + Resolución
+    if has_stamp:
+        qr_png = generate_qr_png_bytes(stamp.qr_data or f"https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey={stamp.cufe}")
+        qr_img = Image(io.BytesIO(qr_png), width=32 * mm, height=32 * mm)
+        qr_img.hAlign = "CENTER"
+        story.append(qr_img)
+        story.append(Spacer(1, 1.5 * mm))
+        code_lbl = "CUDE" if (is_nc or is_nd) else "CUFE"
+        story.append(Paragraph(f"<b>{code_lbl}:</b>", s_center))
+        story.append(Paragraph(stamp.cufe, s_mono))
+        story.append(Spacer(1, 1.5 * mm))
+
+    story.append(Paragraph(
+        f"Res. DIAN {config.resolution_number or '18760000001'} ({config.resolution_date_from} a {config.resolution_date_to}) · "
+        f"Prefijo {config.resolution_prefix or 'SETP'} del {config.resolution_from} al {config.resolution_to}",
+        ParagraphStyle("pres", parent=s_center, fontSize=6, leading=7.5),
+    ))
+    story.append(Spacer(1, 2 * mm))
+    story.append(Paragraph("¡Gracias por su compra!", s_center_bold))
+
+    doc.build(story)
+    return buffer.getvalue()
+
+
+# ==============================================================================
+# RECIBO DE CAJA / COMPROBANTE DE INGRESO PDF (ESTILO SIIGO)
+# ==============================================================================
+
+def generate_payment_receipt_pdf_bytes(
+    config: DianConfig,
+    move: AccountMove,
+    payment: AccountPayment,
+) -> bytes:
+    """Genera un Recibo de Caja oficial PDF para entregar al cliente al registrar un abono o pago total."""
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        leftMargin=1.5 * cm,
+        rightMargin=1.5 * cm,
+        topMargin=1.3 * cm,
+        bottomMargin=1.3 * cm,
+        title=f"Recibo de Caja {payment.name}",
+    )
+
+    styles = getSampleStyleSheet()
+    emerald = colors.HexColor("#047857")
+    dark = colors.HexColor("#0f172a")
+    muted = colors.HexColor("#475569")
+    light_bg = colors.HexColor("#f8fafc")
+    border_col = colors.HexColor("#cbd5e1")
+
+    s_title = ParagraphStyle("rc_t", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=dark)
+    s_small = ParagraphStyle("rc_s", parent=styles["Normal"], fontName="Helvetica", fontSize=8.5, leading=11.5, textColor=muted)
+    s_bold = ParagraphStyle("rc_b", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, leading=11.5, textColor=dark)
+    s_right = ParagraphStyle("rc_r", parent=s_small, alignment=2)
+    s_right_b = ParagraphStyle("rc_rb", parent=s_bold, alignment=2)
+    s_box_title = ParagraphStyle("rc_bt", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=9.5, leading=12, textColor=colors.white, alignment=1)
+    s_box_num = ParagraphStyle("rc_bn", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=13, leading=16, textColor=emerald, alignment=1)
+
+    nit_clean, dv_calc = clean_nit(config.company_nit)
+    dv = config.company_dv or dv_calc
+    doc_ref = move.dian_stamp.dian_number if move.dian_stamp and move.dian_stamp.dian_number else move.name
+
+    method_labels = {
+        "transfer": "Transferencia Bancaria",
+        "cash": "Efectivo / Caja",
+        "card": "Tarjeta Crédito / Débito",
+    }
+    method_txt = method_labels.get(payment.payment_method, payment.payment_method or "Transferencia")
+
+    story = []
+
+    # Encabezado
+    logo_img = _build_logo_flowable(config, max_w_cm=2.8, max_h_cm=1.9)
+    issuer_block = [
+        Paragraph(config.company_name or "Empresa Emisora", s_title),
+        Paragraph(
+            f"<b>NIT:</b> {nit_clean}-{dv}<br/>"
+            f"{config.company_address or ''} · {config.company_city_name or ''}<br/>"
+            f"Tel: {config.company_phone or '-'} · {config.company_email or '-'}",
+            s_small,
+        ),
+    ]
+    if logo_img:
+        left_h = Table([[logo_img, issuer_block]], colWidths=[3.1 * cm, 8.3 * cm])
+        left_h.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+    else:
+        left_h = issuer_block
+
+    rc_box = Table(
+        [
+            [Paragraph("RECIBO DE CAJA / PAGO", s_box_title)],
+            [Paragraph(f"N° {payment.name}", s_box_num)],
+            [Paragraph(f"<b>Fecha Pago:</b> {payment.payment_date}<br/><b>Medio:</b> {method_txt}", ParagraphStyle("rcd", parent=s_small, alignment=1))],
+        ],
+        colWidths=[7.0 * cm],
+    )
+    rc_box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, 0), emerald),
+        ("BACKGROUND", (0, 1), (0, 2), light_bg),
+        ("BOX", (0, 0), (-1, -1), 0.8, border_col),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+
+    hdr = Table([[left_h, rc_box]], colWidths=[11.5 * cm, 7.1 * cm])
+    hdr.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    story.append(hdr)
+    story.append(Spacer(1, 5 * mm))
+
+    # Recibido de + Valor en números y letras
+    partner = move.partner
+    info_tbl = Table(
+        [
+            [
+                Paragraph(
+                    f"<b>RECIBIDO DE:</b> {partner.name if partner else 'Cliente'}<br/>"
+                    f"<b>NIT / C.C.:</b> {partner.vat if partner and partner.vat else '-'}<br/>"
+                    f"<b>Concepto / Referencia:</b> {payment.memo or f'Abono a factura {doc_ref}'}",
+                    s_small,
+                ),
+                Paragraph(
+                    f"<b>VALOR RECIBIDO (COP)</b><br/>"
+                    f"<font size='14' color='#047857'><b>{_fmt_cop(payment.amount)}</b></font>",
+                    ParagraphStyle("rv", parent=s_small, alignment=2),
+                ),
+            ],
+            [
+                Paragraph(f"<b>LA SUMA DE:</b> SON {number_to_cop_words(payment.amount)}", s_bold),
+                "",
+            ],
+        ],
+        colWidths=[12.6 * cm, 6.0 * cm],
+    )
+    info_tbl.setStyle(TableStyle([
+        ("SPAN", (0, 1), (1, 1)),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f0fdf4")),
+        ("BOX", (0, 0), (-1, -1), 0.7, emerald),
+        ("LINEABOVE", (0, 1), (-1, 1), 0.4, colors.HexColor("#a7f3d0")),
+        ("TOPPADDING", (0, 0), (-1, -1), 7),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+    ]))
+    story.append(info_tbl)
+    story.append(Spacer(1, 5 * mm))
+
+    # Tabla de aplicación a factura
+    total_paid_so_far = sum(float(p.amount or 0.0) for p in (move.payments or []))
+    app_tbl = Table(
+        [
+            [
+                Paragraph("<b>Documento Aplicado</b>", ParagraphStyle("th", parent=s_bold, textColor=colors.white)),
+                Paragraph("<b>Valor Factura</b>", ParagraphStyle("thr", parent=s_right_b, textColor=colors.white)),
+                Paragraph("<b>Este Abono</b>", ParagraphStyle("thr", parent=s_right_b, textColor=colors.white)),
+                Paragraph("<b>Total Abonado</b>", ParagraphStyle("thr", parent=s_right_b, textColor=colors.white)),
+                Paragraph("<b>Saldo Pendiente</b>", ParagraphStyle("thr", parent=s_right_b, textColor=colors.white)),
+            ],
+            [
+                Paragraph(f"{doc_ref}<br/><font size='7' color='#64748b'>Fecha fact.: {move.invoice_date}</font>", s_bold),
+                Paragraph(_fmt_cop(move.amount_total), s_right),
+                Paragraph(f"<b>{_fmt_cop(payment.amount)}</b>", ParagraphStyle("ab", parent=s_right_b, textColor=emerald)),
+                Paragraph(_fmt_cop(total_paid_so_far), s_right),
+                Paragraph(
+                    f"<b>{_fmt_cop(move.amount_residual)}</b>" + ("<br/><font size='7' color='#047857'>CANCELADA</font>" if (move.amount_residual or 0) <= 0 else ""),
+                    ParagraphStyle("sp", parent=s_right_b, textColor=emerald if (move.amount_residual or 0) <= 0 else colors.HexColor("#dc2626")),
+                ),
+            ],
+        ],
+        colWidths=[5.2 * cm, 3.3 * cm, 3.3 * cm, 3.3 * cm, 3.5 * cm],
+    )
+    app_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), dark),
+        ("GRID", (0, 0), (-1, -1), 0.5, border_col),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+    ]))
+    story.append(app_tbl)
+    story.append(Spacer(1, 14 * mm))
+
+    # Firmas
+    sig_tbl = Table(
+        [
+            ["_______________________________", "", "_______________________________"],
+            [
+                Paragraph(f"<b>Recibido por:</b> {config.company_name}", ParagraphStyle("sg", parent=s_small, alignment=1)),
+                "",
+                Paragraph(f"<b>Entregado por:</b> {partner.name if partner else 'Cliente'}", ParagraphStyle("sg2", parent=s_small, alignment=1)),
+            ],
+        ],
+        colWidths=[7.5 * cm, 3.6 * cm, 7.5 * cm],
+    )
+    sig_tbl.setStyle(TableStyle([
+        ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+        ("TOPPADDING", (0, 0), (-1, -1), 2),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+    ]))
+    story.append(sig_tbl)
+
+    doc.build(story)
+    return buffer.getvalue()

@@ -13,7 +13,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from sqlalchemy.orm import Session
 
-from backend.app.models.models import AccountMove, DianConfig
+from backend.app.models.models import AccountMove, DianConfig, DianInvoiceStamp
 from backend.app.services.dian_service import PAYMENT_MEANS_LABELS, clean_nit
 
 
@@ -443,3 +443,50 @@ def build_accounting_report_csv(
             stamp.cufe if stamp and stamp.cufe else "",
         ])
     return ("\ufeff" + buf.getvalue()).encode("utf-8")
+
+
+# ==============================================================================
+# MONITOR DEL SET DE PRUEBAS DE HABILITACIÓN DIAN (8 FACTURAS + 1 NC + 1 ND)
+# ==============================================================================
+
+def get_habilitacion_progress(db: Session, config: DianConfig) -> Dict[str, Any]:
+    """
+    Calcula el avance del Set de Pruebas de Habilitación DIAN (estándar: 8 Facturas, 1 NC, 1 ND).
+    En modo 'habilitacion' cuenta los documentos aceptados en DIAN Habilitación;
+    en modo 'simulation' cuenta los documentos simulados como práctica previa.
+    """
+    mode = (config.operation_mode or "simulation").lower()
+    target_env = "habilitacion" if mode == "habilitacion" else ("produccion" if mode == "produccion" else "simulation")
+
+    stamps = (
+        db.query(DianInvoiceStamp)
+        .filter(DianInvoiceStamp.environment == target_env, DianInvoiceStamp.status == "accepted")
+        .all()
+    )
+
+    inv_done = sum(1 for s in stamps if (s.document_type or "Invoice") == "Invoice")
+    nc_done = sum(1 for s in stamps if s.document_type == "CreditNote")
+    nd_done = sum(1 for s in stamps if s.document_type == "DebitNote")
+
+    inv_target, nc_target, nd_target = 8, 1, 1
+    total_target = inv_target + nc_target + nd_target
+    total_done = min(inv_done, inv_target) + min(nc_done, nc_target) + min(nd_done, nd_target)
+    percent = round((total_done / total_target) * 100)
+
+    requirements = {
+        "has_certificate": bool(config.cert_p12_base64),
+        "has_software_credentials": bool(config.software_id and config.software_pin),
+        "has_test_set_id": bool(config.test_set_id),
+        "has_resolution": bool(config.resolution_number and config.resolution_prefix and config.technical_key),
+    }
+
+    return {
+        "mode": mode,
+        "tracked_environment": target_env,
+        "percent": percent,
+        "completed": inv_done >= inv_target and nc_done >= nc_target and nd_done >= nd_target,
+        "invoices": {"done": inv_done, "target": inv_target},
+        "credit_notes": {"done": nc_done, "target": nc_target},
+        "debit_notes": {"done": nd_done, "target": nd_target},
+        "requirements": requirements,
+    }
