@@ -96,6 +96,9 @@ def apply_migrations():
             ("dian_config", "smtp_password", "VARCHAR(255)"),
             ("dian_config", "smtp_from_name", "VARCHAR(255)"),
             ("dian_config", "smtp_use_tls", "BOOLEAN DEFAULT TRUE"),
+            ("dian_config", "default_tax_percent", "FLOAT DEFAULT 0.0"),
+            # IVA por defecto configurable por producto (0% lubricantes, 19% filtros/servicios)
+            ("product_product", "default_tax_percent", "FLOAT DEFAULT 19.0"),
         ]
         for tbl, col, col_type in migrations:
             if tbl in tables:
@@ -104,6 +107,31 @@ def apply_migrations():
                     print(f"[MIGRATION] Agregando columna {col} a {tbl}...")
                     with engine.begin() as conn:
                         conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_type}"))
+                        # Clasificación inicial automática (solo una vez al crear la columna):
+                        # Lubricantes/aceites/grasas en Colombia no llevan IVA (0%)
+                        if tbl == "product_product" and col == "default_tax_percent":
+                            conn.execute(text("""
+                                UPDATE product_product
+                                SET default_tax_percent = 0.0
+                                WHERE (
+                                       LOWER(name) LIKE '%aceite%'
+                                    OR LOWER(name) LIKE '%lubricante%'
+                                    OR LOWER(name) LIKE '%grasa%'
+                                    OR LOWER(name) LIKE '%hidraul%'
+                                    OR LOWER(name) LIKE '%hidrául%'
+                                    OR LOWER(name) LIKE '%transmisi%'
+                                    OR LOWER(name) LIKE '%atf%'
+                                    OR LOWER(name) LIKE '%valvulina%'
+                                    OR LOWER(name) LIKE '%refrigerante%'
+                                    OR LOWER(COALESCE(default_code, '')) LIKE 'lub-%'
+                                    OR LOWER(COALESCE(default_code, '')) LIKE 'grs-%'
+                                    OR LOWER(COALESCE(default_code, '')) LIKE 'atf%'
+                                )
+                                AND LOWER(name) NOT LIKE '%filtro%'
+                                AND LOWER(name) NOT LIKE '%servicio%'
+                                AND LOWER(COALESCE(default_code, '')) NOT LIKE 'flt-%'
+                                AND LOWER(COALESCE(default_code, '')) NOT LIKE 'srv-%'
+                            """))
                     print(f"[MIGRATION] Columna {col} agregada exitosamente a {tbl}.")
     except Exception as e:
         print(f"[MIGRATION WARNING] {e}")

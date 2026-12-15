@@ -121,6 +121,8 @@ def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get
         config.smtp_password = config_in.smtp_password
     config.smtp_from_name = (config_in.smtp_from_name or "").strip() or None
     config.smtp_use_tls = bool(config_in.smtp_use_tls)
+    if config_in.default_tax_percent is not None:
+        config.default_tax_percent = float(config_in.default_tax_percent)
 
     config.updated_at = datetime.utcnow()
     db.commit()

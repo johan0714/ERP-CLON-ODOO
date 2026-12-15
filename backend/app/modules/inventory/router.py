@@ -1,12 +1,34 @@
 from datetime import datetime
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
 from backend.app.models.models import ProductProduct, StockPicking, StockMove, SaleOrder, IrSequence
 from backend.app.schemas.schemas import ProductCreate, ProductOut, StockPickingOut
 
 router = APIRouter(prefix="/inventory", tags=["Inventario"])
+
+
+class ProductTaxUpdate(BaseModel):
+    default_tax_percent: float
+
+
+LUBRICANT_KEYWORDS = (
+    "aceite", "lubricante", "grasa", "hidraul", "hidrául",
+    "transmisi", "atf", "valvulina", "refrigerante",
+)
+
+
+def _is_lubricant_product(prod: ProductProduct) -> bool:
+    name_low = (prod.name or "").lower()
+    code_low = (prod.default_code or "").lower()
+    if prod.type == "service" or "filtro" in name_low or "servicio" in name_low or code_low.startswith(("flt-", "srv-")):
+        return False
+    return (
+        any(k in name_low for k in LUBRICANT_KEYWORDS)
+        or code_low.startswith(("lub-", "grs-", "atf"))
+    )
 
 
 # --- PRODUCTOS ---
@@ -63,6 +85,44 @@ def update_product(product_id: int, prod_in: ProductCreate, db: Session = Depend
     db.commit()
     db.refresh(prod)
     return prod
+
+
+@router.patch("/products/{product_id}/tax", response_model=ProductOut)
+def update_product_tax(product_id: int, payload: ProductTaxUpdate, db: Session = Depends(get_db)):
+    """Actualiza rápidamente el IVA por defecto de un producto (0%, 5% o 19%)."""
+    prod = db.query(ProductProduct).filter(ProductProduct.id == product_id).first()
+    if not prod:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    prod.default_tax_percent = float(payload.default_tax_percent)
+    db.commit()
+    db.refresh(prod)
+    return prod
+
+
+@router.post("/products/auto-classify-tax")
+def auto_classify_products_tax(db: Session = Depends(get_db)):
+    """
+    Aplica automáticamente la regla legal colombiana:
+      - Lubricantes / Aceites / Grasas / Hidráulicos / ATF -> 0% (Sin IVA / Excluido)
+      - Filtros / Repuestos / Servicios -> 19% (IVA General)
+    """
+    products = db.query(ProductProduct).filter(ProductProduct.active == True).all()
+    exempt_count = 0
+    taxed_count = 0
+    for prod in products:
+        if _is_lubricant_product(prod):
+            prod.default_tax_percent = 0.0
+            exempt_count += 1
+        else:
+            prod.default_tax_percent = 19.0
+            taxed_count += 1
+    db.commit()
+    return {
+        "success": True,
+        "exempt_count": exempt_count,
+        "taxed_count": taxed_count,
+        "message": f"Clasificación aplicada: {exempt_count} lubricantes sin IVA (0%) y {taxed_count} filtros/servicios con IVA (19%).",
+    }
 
 
 @router.delete("/products/{product_id}")

@@ -432,6 +432,18 @@ export default function DianConfigModal({
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
                   />
                 </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">IVA por Defecto (Ítems Libres)</label>
+                  <select
+                    value={dianConfig.default_tax_percent ?? 0}
+                    onChange={(e) => setDianConfig({ ...dianConfig, default_tax_percent: parseFloat(e.target.value) })}
+                    className="w-full px-3 py-2 bg-emerald-50 border border-emerald-200 rounded-xl font-bold text-emerald-900 focus:bg-white"
+                  >
+                    <option value={0}>0% Sin IVA (Lubricantes / Excluido)</option>
+                    <option value={19}>19% IVA General (Filtros / Servicios)</option>
+                    <option value={5}>5% IVA Reducido</option>
+                  </select>
+                </div>
               </div>
             </div>
           )}

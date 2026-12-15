@@ -59,8 +59,10 @@ export default function InventoryView({ subView = 'products', onHome }) {
     standard_price: 0,
     initial_qty: 10,
     uom_name: 'Balde (5 Gal)',
+    default_tax_percent: 0,
     description: '',
   });
+  const [classifyingTax, setClassifyingTax] = useState(false);
 
   // Modal Picking Details
   const [selectedPicking, setSelectedPicking] = useState(null);
@@ -112,6 +114,7 @@ export default function InventoryView({ subView = 'products', onHome }) {
       standard_price: 0,
       initial_qty: 10,
       uom_name: 'Balde (5 Gal)',
+      default_tax_percent: 0,
       description: '',
     });
     setProductModalOpen(true);
@@ -127,9 +130,39 @@ export default function InventoryView({ subView = 'products', onHome }) {
       standard_price: p.standard_price || 0,
       initial_qty: p.qty_available !== undefined ? p.qty_available : 0,
       uom_name: p.uom_name || 'Balde (5 Gal)',
+      default_tax_percent: p.default_tax_percent !== undefined && p.default_tax_percent !== null ? p.default_tax_percent : 0,
       description: p.description || '',
     });
     setProductModalOpen(true);
+  };
+
+  const handleQuickToggleTax = async (p) => {
+    const current = p.default_tax_percent !== undefined && p.default_tax_percent !== null ? Number(p.default_tax_percent) : 0;
+    const nextTax = current === 0 ? 19 : 0;
+    try {
+      await api.patch(`/inventory/products/${p.id}/tax`, { default_tax_percent: nextTax });
+      setProducts((prev) =>
+        prev.map((item) => (item.id === p.id ? { ...item, default_tax_percent: nextTax } : item))
+      );
+    } catch (err) {
+      alert('Error actualizando IVA del producto: ' + (err.response?.data?.detail || err.message));
+    }
+  };
+
+  const handleAutoClassifyTax = async () => {
+    if (!window.confirm('¿Aplicar clasificación automática DIAN?\n• Lubricantes / Aceites / Grasas / Hidráulicos / ATF → 0% Sin IVA\n• Filtros / Repuestos / Servicios → 19% IVA\n\nDespués podrás ajustar cualquier producto manualmente con 1 clic.')) {
+      return;
+    }
+    try {
+      setClassifyingTax(true);
+      const res = await api.post('/inventory/products/auto-classify-tax');
+      fetchProducts();
+      alert(res.data?.message || 'IVA clasificado correctamente.');
+    } catch (err) {
+      alert('Error al clasificar IVA: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setClassifyingTax(false);
+    }
   };
 
   const handleSaveProduct = async (e) => {
@@ -145,10 +178,14 @@ export default function InventoryView({ subView = 'products', onHome }) {
           standard_price: productForm.standard_price,
           qty_available: productForm.initial_qty,
           uom_name: productForm.uom_name,
+          default_tax_percent: Number(productForm.default_tax_percent ?? 0),
           description: productForm.description,
         });
       } else {
-        await api.post('/inventory/products', productForm);
+        await api.post('/inventory/products', {
+          ...productForm,
+          default_tax_percent: Number(productForm.default_tax_percent ?? 0),
+        });
       }
       setProductModalOpen(false);
       setEditingProduct(null);
@@ -203,23 +240,36 @@ export default function InventoryView({ subView = 'products', onHome }) {
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         extraButtons={
-          <div className="flex items-center space-x-1 bg-slate-200/80 p-0.5 rounded-lg text-xs font-semibold">
-            <button
-              onClick={() => setCurrentTab('products')}
-              className={`px-3 py-1 rounded-md transition cursor-pointer ${
-                currentTab === 'products' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Lubricantes & Filtros ({products.length})
-            </button>
-            <button
-              onClick={() => setCurrentTab('pickings')}
-              className={`px-3 py-1 rounded-md transition cursor-pointer ${
-                currentTab === 'pickings' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Remisiones ({pickings.filter(p => p.state !== 'done').length} pend.)
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {currentTab === 'products' && (
+              <button
+                type="button"
+                onClick={handleAutoClassifyTax}
+                disabled={classifyingTax}
+                title="Marcar automáticamente lubricantes en 0% Sin IVA y filtros/servicios en 19% IVA"
+                className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+              >
+                {classifyingTax ? 'Clasificando...' : 'Auto-IVA: Lubricantes 0%'}
+              </button>
+            )}
+            <div className="flex items-center space-x-1 bg-slate-200/80 p-0.5 rounded-lg text-xs font-semibold">
+              <button
+                onClick={() => setCurrentTab('products')}
+                className={`px-3 py-1 rounded-md transition cursor-pointer ${
+                  currentTab === 'products' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Lubricantes & Filtros ({products.length})
+              </button>
+              <button
+                onClick={() => setCurrentTab('pickings')}
+                className={`px-3 py-1 rounded-md transition cursor-pointer ${
+                  currentTab === 'pickings' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Remisiones ({pickings.filter(p => p.state !== 'done').length} pend.)
+              </button>
+            </div>
           </div>
         }
       />
@@ -259,11 +309,27 @@ export default function InventoryView({ subView = 'products', onHome }) {
                       </div>
 
                       <div className="mt-3">
-                        <div className="flex items-center space-x-1.5 mb-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
                           <span className={`inline-flex items-center space-x-1 px-2 py-0.5 rounded-md text-[10px] font-black border uppercase tracking-wider ${badge.color}`}>
                             <span>{badge.icon}</span>
                             <span>{badge.label}</span>
                           </span>
+                          <button
+                            type="button"
+                            onClick={() => handleQuickToggleTax(p)}
+                            title="Haz clic para cambiar rápidamente entre Sin IVA (0%) y Con IVA (19%)"
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-black border uppercase tracking-wider cursor-pointer transition ${
+                              Number(p.default_tax_percent ?? 0) === 0
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                : Number(p.default_tax_percent) === 5
+                                ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                            }`}
+                          >
+                            {Number(p.default_tax_percent ?? 0) === 0
+                              ? 'Sin IVA (0%)'
+                              : `IVA ${p.default_tax_percent}%`}
+                          </button>
                         </div>
                         <h4 className="font-bold text-slate-900 text-sm line-clamp-1" title={p.name}>
                           {p.name}
@@ -321,6 +387,7 @@ export default function InventoryView({ subView = 'products', onHome }) {
                     <th className="py-3 px-4">Referencia</th>
                     <th className="py-3 px-4">Producto / Filtro</th>
                     <th className="py-3 px-4">Presentación</th>
+                    <th className="py-3 px-4 text-center">IVA Defecto</th>
                     <th className="py-3 px-4 text-right">Precio Venta</th>
                     <th className="py-3 px-4 text-right">Coste</th>
                     <th className="py-3 px-4 text-right">Stock Disponible</th>
@@ -341,6 +408,24 @@ export default function InventoryView({ subView = 'products', onHome }) {
                             <span>{badge.icon}</span>
                             <span>{badge.label}</span>
                           </span>
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleQuickToggleTax(p)}
+                            title="Clic para alternar Sin IVA (0%) / IVA 19%"
+                            className={`px-2.5 py-0.5 rounded-full text-xs font-bold border cursor-pointer transition ${
+                              Number(p.default_tax_percent ?? 0) === 0
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                : Number(p.default_tax_percent) === 5
+                                ? 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                            }`}
+                          >
+                            {Number(p.default_tax_percent ?? 0) === 0
+                              ? '0% Sin IVA'
+                              : `${p.default_tax_percent}% IVA`}
+                          </button>
                         </td>
                         <td className="py-3 px-4 text-right font-bold text-slate-900">{formatCOP(p.list_price)}</td>
                         <td className="py-3 px-4 text-right text-slate-600">{formatCOP(p.standard_price)}</td>
@@ -650,6 +735,35 @@ export default function InventoryView({ subView = 'products', onHome }) {
                   </div>
                 </div>
               )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-600 mb-1">
+                  IVA por Defecto al Facturar / Cotizar (DIAN) *
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { value: 0, label: '0% Sin IVA', sub: 'Lubricantes / Excluido' },
+                    { value: 19, label: '19% IVA', sub: 'Filtros / Repuestos / Serv.' },
+                    { value: 5, label: '5% IVA', sub: 'Tarifa reducida' },
+                  ].map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setProductForm({ ...productForm, default_tax_percent: opt.value })}
+                      className={`p-2 rounded-xl border text-left transition cursor-pointer ${
+                        Number(productForm.default_tax_percent ?? 0) === opt.value
+                          ? opt.value === 0
+                            ? 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500/20'
+                            : 'border-blue-600 bg-blue-50 text-blue-900 ring-2 ring-blue-500/20'
+                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-white'
+                      }`}
+                    >
+                      <div className="font-black text-xs">{opt.label}</div>
+                      <div className="text-[10px] opacity-80">{opt.sub}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-600 mb-1">

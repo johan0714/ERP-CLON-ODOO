@@ -7,6 +7,7 @@ import { X, Plus, Trash2, Receipt, Send, Save } from 'lucide-react';
 export default function InvoiceCreateModal({ open, onClose, onCreated }) {
   const [partners, setPartners] = useState([]);
   const [products, setProducts] = useState([]);
+  const [globalDefaultTax, setGlobalDefaultTax] = useState(0);
   const [submitting, setSubmitting] = useState(false);
 
   const todayStr = new Date().toISOString().split('T')[0];
@@ -21,15 +22,29 @@ export default function InvoiceCreateModal({ open, onClose, onCreated }) {
   });
 
   const [lines, setLines] = useState([
-    { product_id: '', name: '', uom_name: 'Unidad', quantity: 1, price_unit: 0, tax_percent: 19 },
+    { product_id: '', name: '', uom_name: 'Unidad', quantity: 1, price_unit: 0, tax_percent: 0 },
   ]);
 
   useEffect(() => {
     if (!open) return;
-    Promise.all([api.get('/contacts/'), api.get('/inventory/products')])
-      .then(([pRes, prRes]) => {
+    Promise.all([
+      api.get('/contacts/'),
+      api.get('/inventory/products'),
+      api.get('/invoicing/dian/config'),
+    ])
+      .then(([pRes, prRes, cfgRes]) => {
         setPartners(pRes.data || []);
         setProducts(prRes.data || []);
+        const defTax =
+          cfgRes.data?.default_tax_percent !== undefined && cfgRes.data?.default_tax_percent !== null
+            ? Number(cfgRes.data.default_tax_percent)
+            : 0;
+        setGlobalDefaultTax(defTax);
+        setLines((prev) =>
+          prev.length === 1 && !prev[0].product_id && !prev[0].name
+            ? [{ ...prev[0], tax_percent: defTax }]
+            : prev
+        );
       })
       .catch(console.error);
   }, [open]);
@@ -47,6 +62,9 @@ export default function InvoiceCreateModal({ open, onClose, onCreated }) {
               name: prod ? prod.name : l.name,
               uom_name: prod?.uom_name || 'Unidad',
               price_unit: prod ? prod.list_price : l.price_unit,
+              tax_percent: prod
+                ? Number(prod.default_tax_percent !== undefined && prod.default_tax_percent !== null ? prod.default_tax_percent : globalDefaultTax)
+                : globalDefaultTax,
             }
           : l
       )
@@ -60,7 +78,7 @@ export default function InvoiceCreateModal({ open, onClose, onCreated }) {
   const addLine = () => {
     setLines((prev) => [
       ...prev,
-      { product_id: '', name: '', uom_name: 'Unidad', quantity: 1, price_unit: 0, tax_percent: 19 },
+      { product_id: '', name: '', uom_name: 'Unidad', quantity: 1, price_unit: 0, tax_percent: globalDefaultTax },
     ]);
   };
 
@@ -255,7 +273,8 @@ export default function InvoiceCreateModal({ open, onClose, onCreated }) {
                             <option value="">-- Producto catálogo o libre --</option>
                             {products.map((pr) => (
                               <option key={pr.id} value={pr.id}>
-                                {pr.default_code ? `[${pr.default_code}] ` : ''}{pr.name}
+                                {pr.default_code ? `[${pr.default_code}] ` : ''}{pr.name}{' '}
+                                ({Number(pr.default_tax_percent ?? 0) === 0 ? 'Sin IVA' : `IVA ${pr.default_tax_percent}%`})
                               </option>
                             ))}
                           </select>
@@ -306,9 +325,9 @@ export default function InvoiceCreateModal({ open, onClose, onCreated }) {
                             onChange={(e) => updateLine(idx, 'tax_percent', parseFloat(e.target.value))}
                             className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-center"
                           >
-                            <option value={19}>19%</option>
-                            <option value={5}>5%</option>
-                            <option value={0}>0% Exento</option>
+                            <option value={0}>0% Sin IVA</option>
+                            <option value={19}>19% IVA</option>
+                            <option value={5}>5% IVA</option>
                           </select>
                         </td>
                         <td className="p-2 text-right font-black text-slate-900 pt-3">

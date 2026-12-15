@@ -101,7 +101,7 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
           margin_percent: margin,
           product_uom_qty: 1,
           price_unit: price,
-          tax_percent: 19,
+          tax_percent: defaultProd && defaultProd.default_tax_percent !== undefined && defaultProd.default_tax_percent !== null ? Number(defaultProd.default_tax_percent) : 0,
         },
       ],
     });
@@ -125,7 +125,7 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
           margin_percent: margin,
           product_uom_qty: 1,
           price_unit: price,
-          tax_percent: 19,
+          tax_percent: defaultProd && defaultProd.default_tax_percent !== undefined && defaultProd.default_tax_percent !== null ? Number(defaultProd.default_tax_percent) : 0,
         },
       ],
     });
@@ -151,6 +151,10 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
     updated[idx].cost_price = cost;
     updated[idx].margin_percent = margin;
     updated[idx].price_unit = price;
+    updated[idx].tax_percent =
+      prod.default_tax_percent !== undefined && prod.default_tax_percent !== null
+        ? Number(prod.default_tax_percent)
+        : 0;
     setNewOrderData({ ...newOrderData, lines: updated });
   };
 

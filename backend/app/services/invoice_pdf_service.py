@@ -288,14 +288,14 @@ def generate_invoice_pdf_bytes(
     grouped = _group_taxes_by_rate(move.invoice_lines)
     tax_rows = [[Paragraph("<b>Tarifa IVA</b>", s_small_bold), Paragraph("<b>Base Gravable</b>", s_td_bold_r), Paragraph("<b>Valor IVA</b>", s_td_bold_r)]]
     for rate, (b_amt, t_amt) in sorted(grouped.items(), reverse=True):
-        label_r = "Exento / 0%" if rate == 0 else f"IVA {rate:g}%"
+        label_r = "Sin IVA / Excluido (0%)" if rate == 0 else f"IVA {rate:g}%"
         tax_rows.append([
             Paragraph(label_r, s_small),
             Paragraph(_fmt_cop(b_amt), s_td_r),
             Paragraph(_fmt_cop(t_amt), s_td_r),
         ])
 
-    tax_tbl = Table(tax_rows, colWidths=[3.0 * cm, 3.6 * cm, 3.4 * cm])
+    tax_tbl = Table(tax_rows, colWidths=[3.8 * cm, 3.2 * cm, 3.0 * cm])
     tax_tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e2e8f0")),
         ("GRID", (0, 0), (-1, -1), 0.4, border_col),
@@ -309,8 +309,8 @@ def generate_invoice_pdf_bytes(
         [Paragraph("Subtotal (Base Gravable):", s_small), Paragraph(_fmt_cop(move.amount_untaxed), s_td_bold_r)],
         [Paragraph("Total Impuestos (IVA):", s_small), Paragraph(_fmt_cop(move.amount_tax), s_td_bold_r)],
         [
-            Paragraph("<b>TOTAL A PAGAR (COP):</b>", ParagraphStyle("t", parent=s_small_bold, fontSize=9.5, textColor=colors.white)),
-            Paragraph(f"<b>{_fmt_cop(move.amount_total)}</b>", ParagraphStyle("tv", parent=s_td_bold_r, fontSize=10, textColor=colors.white)),
+            Paragraph("<b>TOTAL A PAGAR (COP):</b>", ParagraphStyle("t", parent=s_small_bold, fontSize=8.8, textColor=colors.white)),
+            Paragraph(f"<b>{_fmt_cop(move.amount_total)}</b>", ParagraphStyle("tv", parent=s_td_bold_r, fontSize=9.5, textColor=colors.white)),
         ],
     ]
     if move.amount_residual is not None and not is_nc:
@@ -319,7 +319,7 @@ def generate_invoice_pdf_bytes(
             Paragraph(_fmt_cop(move.amount_residual), ParagraphStyle("sr", parent=s_td_bold_r, textColor=accent_emerald if move.amount_residual <= 0 else colors.HexColor("#dc2626"))),
         ])
 
-    totals_tbl = Table(totals_rows, colWidths=[4.2 * cm, 3.8 * cm])
+    totals_tbl = Table(totals_rows, colWidths=[4.7 * cm, 3.3 * cm])
     totals_tbl.setStyle(TableStyle([
         ("BACKGROUND", (0, 2), (-1, 2), header_bg),
         ("BOX", (0, 0), (-1, -1), 0.6, border_col),

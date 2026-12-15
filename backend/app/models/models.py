@@ -82,6 +82,7 @@ class ProductProduct(Base):
     standard_price = Column(Float, default=0.0)  # Coste
     qty_available = Column(Float, default=0.0)  # Stock actual disponible
     uom_name = Column(String(32), default="Unidades")
+    default_tax_percent = Column(Float, default=0.0)  # IVA por defecto (0% lubricantes, 19% filtros/servicios, 5% reducido)
     active = Column(Boolean, default=True)
     description = Column(Text, nullable=True)
     image_url = Column(String(500), nullable=True)
@@ -328,6 +329,9 @@ class DianConfig(Base):
     smtp_password = Column(String(255), nullable=True)
     smtp_from_name = Column(String(255), nullable=True)
     smtp_use_tls = Column(Boolean, default=True)
+
+    # Preferencia fiscal por defecto para líneas libres / nuevos ítems
+    default_tax_percent = Column(Float, default=0.0)
 
     updated_at = Column(DateTime, default=datetime.utcnow)
 

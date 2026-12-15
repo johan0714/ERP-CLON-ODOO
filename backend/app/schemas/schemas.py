@@ -40,6 +40,7 @@ class ProductBase(BaseModel):
     list_price: float = 0.0
     standard_price: float = 0.0
     uom_name: str = "Unidades"
+    default_tax_percent: Optional[float] = 0.0
     description: Optional[str] = None
     image_url: Optional[str] = None
 
@@ -319,6 +320,7 @@ class DianConfigIn(BaseModel):
     smtp_password: Optional[str] = None
     smtp_from_name: Optional[str] = None
     smtp_use_tls: Optional[bool] = True
+    default_tax_percent: Optional[float] = 0.0
 
 
 class DianConfigOut(DianConfigIn):
