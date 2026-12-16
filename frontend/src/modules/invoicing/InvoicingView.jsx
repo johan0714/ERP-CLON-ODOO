@@ -9,6 +9,12 @@ import CreditDebitNoteModal from './CreditDebitNoteModal';
 import PurchaseCreateModal from './PurchaseCreateModal';
 import ReceivablesPanel from './ReceivablesPanel';
 import useAutoSync from '../../hooks/useAutoSync';
+import DateFilterBar, {
+  DEFAULT_DATE_FILTER,
+  matchesDateFilter,
+  getDateFilterLabel,
+  getDateFilterRange,
+} from '../../components/DateFilterBar';
 import {
   CreditCard,
   ArrowLeft,
@@ -103,6 +109,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // all, out_invoice, out_refund, out_debit
+  const [dateFilter, setDateFilter] = useState(DEFAULT_DATE_FILTER);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
   // Modales
@@ -396,8 +403,12 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
     }
   };
 
+  const invoicesByDate = useMemo(() => {
+    return invoices.filter((inv) => matchesDateFilter(inv.invoice_date, dateFilter));
+  }, [invoices, dateFilter]);
+
   const filteredInvoices = useMemo(() => {
-    return invoices.filter((inv) => {
+    return invoicesByDate.filter((inv) => {
       if (typeFilter !== 'all' && inv.move_type !== typeFilter) return false;
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
@@ -410,18 +421,34 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
       }
       return true;
     });
-  }, [invoices, typeFilter, searchTerm]);
+  }, [invoicesByDate, typeFilter, searchTerm]);
 
   const kpis = useMemo(() => {
-    const onlySales = invoices.filter((i) => i.move_type === 'out_invoice');
+    const onlySales = invoicesByDate.filter((i) => i.move_type === 'out_invoice');
     const totalBilled = onlySales.reduce((acc, i) => acc + (i.amount_total || 0), 0);
+    const totalTax = onlySales.reduce((acc, i) => acc + (i.amount_tax || 0), 0);
     const totalPending = onlySales
       .filter((i) => i.state === 'posted' && i.payment_state !== 'paid')
       .reduce((acc, i) => acc + (i.amount_residual || 0), 0);
-    const dianAccepted = invoices.filter((i) => i.dian_stamp?.status === 'accepted').length;
-    const notesCount = invoices.filter((i) => i.move_type === 'out_refund' || i.move_type === 'out_debit').length;
-    return { totalBilled, totalPending, dianAccepted, notesCount };
-  }, [invoices]);
+    const dianAccepted = invoicesByDate.filter((i) => i.dian_stamp?.status === 'accepted').length;
+    const notesCount = invoicesByDate.filter(
+      (i) => i.move_type === 'out_refund' || i.move_type === 'out_debit'
+    ).length;
+    return { totalBilled, totalTax, totalPending, dianAccepted, notesCount, salesCount: onlySales.length };
+  }, [invoicesByDate]);
+
+  const handleOpenExportForCurrentFilter = () => {
+    if (dateFilter.mode !== 'all') {
+      const range = getDateFilterRange(dateFilter);
+      setExportRange((prev) => ({
+        ...prev,
+        date_from: range.date_from,
+        date_to: range.date_to,
+        move_type: typeFilter,
+      }));
+    }
+    setExportModalOpen(true);
+  };
 
   const currentModeBadge = MODE_BADGES[dianConfig.operation_mode || 'simulation'] || MODE_BADGES.simulation;
 
@@ -480,7 +507,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                   <span>Nueva Factura</span>
                 </button>
                 <button
-                  onClick={() => setExportModalOpen(true)}
+                  onClick={handleOpenExportForCurrentFilter}
                   className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer"
                   title="Exportar libro de facturación DIAN en Excel (.xlsx) o CSV para tu contador"
                 >
@@ -1066,7 +1093,8 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
              VISTA COMPRAS A PROVEEDORES (CXP + ENTRADA AUTOMÁTICA DE STOCK)
              ================================================================ */
           (() => {
-            const filteredPurchases = purchases.filter((p) => {
+            const purchasesByDate = purchases.filter((p) => matchesDateFilter(p.invoice_date, dateFilter));
+            const filteredPurchases = purchasesByDate.filter((p) => {
               if (!searchTerm.trim()) return true;
               const q = searchTerm.toLowerCase();
               return (
@@ -1075,24 +1103,32 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                 p.partner?.name?.toLowerCase().includes(q)
               );
             });
-            const totalPurchased = purchases.reduce((acc, p) => acc + (p.amount_total || 0), 0);
-            const totalToPay = purchases
+            const totalPurchased = purchasesByDate.reduce((acc, p) => acc + (p.amount_total || 0), 0);
+            const totalToPay = purchasesByDate
               .filter((p) => p.state === 'posted' && p.payment_state !== 'paid')
               .reduce((acc, p) => acc + (p.amount_residual || 0), 0);
             return (
               <div className="space-y-4">
+                <DateFilterBar
+                  value={dateFilter}
+                  onChange={setDateFilter}
+                  totalCount={filteredPurchases.length}
+                />
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase text-slate-400">Total Compras Registradas</span>
-                    <div className="text-xl font-black text-slate-900 mt-1">{formatCOP(totalPurchased)}</div>
+                    <span className="text-[11px] font-bold uppercase text-slate-400">
+                      Total Compras ({getDateFilterLabel(dateFilter)})
+                    </span>
+                    <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(totalPurchased)}</div>
                   </div>
                   <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
                     <span className="text-[11px] font-bold uppercase text-amber-600">Cuentas por Pagar (CxP)</span>
-                    <div className="text-xl font-black text-amber-700 mt-1">{formatCOP(totalToPay)}</div>
+                    <div className="text-xl font-black text-amber-700 mt-1 tabular-nums">{formatCOP(totalToPay)}</div>
                   </div>
                   <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
                     <span className="text-[11px] font-bold uppercase text-emerald-600">Facturas Proveedor</span>
-                    <div className="text-xl font-black text-emerald-700 mt-1">{purchases.length}</div>
+                    <div className="text-xl font-black text-emerald-700 mt-1 tabular-nums">{purchasesByDate.length}</div>
                   </div>
                 </div>
 
@@ -1115,7 +1151,11 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                       {filteredPurchases.length === 0 ? (
                         <tr>
                           <td colSpan="9" className="py-10 text-center text-slate-400">
-                            Aún no has registrado compras a proveedores. Pulsa <b>"Nueva Compra"</b> para ingresar mercancía al inventario y controlar Cuentas por Pagar.
+                            {dateFilter.mode !== 'all' ? (
+                              <>No hay compras registradas en <b>{getDateFilterLabel(dateFilter)}</b>.</>
+                            ) : (
+                              <>Aún no has registrado compras a proveedores. Pulsa <b>"Nueva Compra"</b> para ingresar mercancía al inventario y controlar Cuentas por Pagar.</>
+                            )}
                           </td>
                         </tr>
                       ) : (
@@ -1185,26 +1225,51 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
              VISTA LISTADO ESTILO SIIGO (KPIS + TABS + TABLA DOCUMENTOS)
              ================================================================ */
           <div className="space-y-4">
+            {/* Filtro por Mes / Rango de Fechas */}
+            <DateFilterBar
+              value={dateFilter}
+              onChange={setDateFilter}
+              totalCount={filteredInvoices.length}
+              extraAction={
+                dateFilter.mode !== 'all' ? (
+                  <button
+                    type="button"
+                    onClick={handleOpenExportForCurrentFilter}
+                    className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold transition cursor-pointer"
+                    title="Exportar a Excel el periodo filtrado"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+                    <span>Exportar periodo</span>
+                  </button>
+                ) : null
+              }
+            />
+
             {/* Tarjetas KPI de Facturación */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">Total Facturado</span>
-                <div className="text-xl font-black text-slate-900 mt-1">{formatCOP(kpis.totalBilled)}</div>
+                <span className="text-[11px] font-bold uppercase text-slate-400">
+                  Total Facturado {dateFilter.mode !== 'all' ? `· ${getDateFilterLabel(dateFilter)}` : ''}
+                </span>
+                <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(kpis.totalBilled)}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  {kpis.salesCount} {kpis.salesCount === 1 ? 'factura' : 'facturas'} · IVA {formatCOP(kpis.totalTax)}
+                </div>
               </div>
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
                 <span className="text-[11px] font-bold uppercase text-slate-400">Cartera por Cobrar</span>
-                <div className="text-xl font-black text-rose-600 mt-1">{formatCOP(kpis.totalPending)}</div>
+                <div className="text-xl font-black text-rose-600 mt-1 tabular-nums">{formatCOP(kpis.totalPending)}</div>
               </div>
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
                 <span className="text-[11px] font-bold uppercase text-slate-400">Validados DIAN</span>
-                <div className="text-xl font-black text-emerald-700 mt-1 flex items-center space-x-1.5">
+                <div className="text-xl font-black text-emerald-700 mt-1 flex items-center space-x-1.5 tabular-nums">
                   <CheckCircle2 className="w-5 h-5" />
                   <span>{kpis.dianAccepted}</span>
                 </div>
               </div>
               <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
                 <span className="text-[11px] font-bold uppercase text-slate-400">Notas Crédito / Débito</span>
-                <div className="text-xl font-black text-indigo-700 mt-1">{kpis.notesCount}</div>
+                <div className="text-xl font-black text-indigo-700 mt-1 tabular-nums">{kpis.notesCount}</div>
               </div>
             </div>
 
@@ -1264,7 +1329,11 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                   ) : filteredInvoices.length === 0 ? (
                     <tr>
                       <td colSpan="9" className="py-10 text-center text-slate-400">
-                        No hay documentos que coincidan. Pulsa <b>"Nueva Factura"</b> para emitir directamente o factura desde un pedido de venta.
+                        {dateFilter.mode !== 'all' ? (
+                          <>No hay documentos registrados en <b>{getDateFilterLabel(dateFilter)}</b>.</>
+                        ) : (
+                          <>No hay documentos que coincidan. Pulsa <b>"Nueva Factura"</b> para emitir directamente o factura desde un pedido de venta.</>
+                        )}
                       </td>
                     </tr>
                   ) : (

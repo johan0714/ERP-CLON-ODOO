@@ -1,9 +1,14 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
 import { getPresentationBadge, COMMERCIAL_PRESENTATIONS } from '../inventory/InventoryView';
 import useAutoSync from '../../hooks/useAutoSync';
+import DateFilterBar, {
+  DEFAULT_DATE_FILTER,
+  matchesDateFilter,
+  getDateFilterLabel,
+} from '../../components/DateFilterBar';
 import {
   FileText,
   Truck,
@@ -27,6 +32,7 @@ export default function SalesView({
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [dateFilter, setDateFilter] = useState(DEFAULT_DATE_FILTER);
   const [viewMode, setViewMode] = useState('list');
   const [partners, setPartners] = useState([]);
   const [products, setProducts] = useState([]);
@@ -352,11 +358,32 @@ export default function SalesView({
     }
   };
 
-  const visibleOrders = orders.filter((o) =>
-    isQuotationsView
-      ? o.state === 'draft' || o.state === 'sent'
-      : o.state === 'sale' || o.state === 'done'
-  );
+  const visibleOrders = useMemo(() => {
+    return orders.filter((o) => {
+      const matchSection = isQuotationsView
+        ? o.state === 'draft' || o.state === 'sent'
+        : o.state === 'sale' || o.state === 'done';
+      if (!matchSection) return false;
+      if (!matchesDateFilter(o.date_order, dateFilter)) return false;
+      return true;
+    });
+  }, [orders, isQuotationsView, dateFilter]);
+
+  const periodSummary = useMemo(() => {
+    const total = visibleOrders.reduce((acc, o) => acc + (o.amount_total || 0), 0);
+    const untaxed = visibleOrders.reduce((acc, o) => acc + (o.amount_untaxed || 0), 0);
+    const tax = visibleOrders.reduce((acc, o) => acc + (o.amount_tax || 0), 0);
+    const pendingInvoice = visibleOrders.filter((o) => o.invoice_status === 'to_invoice').length;
+    const pendingDelivery = visibleOrders.filter((o) => o.delivery_status !== 'delivered').length;
+    return {
+      total,
+      untaxed,
+      tax,
+      count: visibleOrders.length,
+      pendingInvoice,
+      pendingDelivery,
+    };
+  }, [visibleOrders]);
 
   const sectionLabel = isQuotationsView ? 'Cotizaciones' : 'Pedidos de Venta';
 
@@ -919,171 +946,238 @@ export default function SalesView({
           </div>
         ) : isQuotationsView ? (
           /* VISTA LISTA DE COTIZACIONES (SIN ESTADO POR FACTURAR NI REMISIONES) */
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-            <table className="w-full min-w-[640px] text-left text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
-                <tr>
-                  <th className="py-3 px-4">N° Cotización</th>
-                  <th className="py-3 px-4">Cliente</th>
-                  <th className="py-3 px-4">Fecha</th>
-                  <th className="py-3 px-4 text-right">Total Cotizado</th>
-                  <th className="py-3 px-4 text-center">Estado</th>
-                  <th className="py-3 px-4 text-center">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleOrders.length === 0 ? (
+          <div className="space-y-4">
+            <DateFilterBar
+              value={dateFilter}
+              onChange={setDateFilter}
+              totalCount={visibleOrders.length}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                <span className="text-[11px] font-bold uppercase text-slate-400">
+                  Total Cotizado {dateFilter.mode !== 'all' ? `· ${getDateFilterLabel(dateFilter)}` : ''}
+                </span>
+                <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(periodSummary.total)}</div>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                <span className="text-[11px] font-bold uppercase text-slate-400">Base Imponible / IVA</span>
+                <div className="text-base font-black text-slate-800 mt-1 tabular-nums">{formatCOP(periodSummary.untaxed)}</div>
+                <div className="text-[11px] text-slate-500 tabular-nums">IVA: {formatCOP(periodSummary.tax)}</div>
+              </div>
+              <div className="bg-white rounded-2xl border border-sky-200 p-4 shadow-2xs">
+                <span className="text-[11px] font-bold uppercase text-sky-600">Cotizaciones Pendientes</span>
+                <div className="text-xl font-black text-sky-700 mt-1 tabular-nums">{periodSummary.count}</div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+              <table className="w-full min-w-[640px] text-left text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
                   <tr>
-                    <td colSpan="6" className="py-10 text-center text-slate-400">
-                      No hay cotizaciones pendientes. Haz clic en <b>"+ Nueva Cotización"</b> para preparar una propuesta sin afectar facturación ni inventario.
-                    </td>
+                    <th className="py-3 px-4">N° Cotización</th>
+                    <th className="py-3 px-4">Cliente</th>
+                    <th className="py-3 px-4">Fecha</th>
+                    <th className="py-3 px-4 text-right">Total Cotizado</th>
+                    <th className="py-3 px-4 text-center">Estado</th>
+                    <th className="py-3 px-4 text-center">Acciones</th>
                   </tr>
-                ) : (
-                  visibleOrders.map((o) => (
-                    <tr
-                      key={o.id}
-                      onClick={() => handleSelectOrder(o.id)}
-                      className="hover:bg-slate-50 cursor-pointer transition-colors"
-                    >
-                      <td className="py-3 px-4 font-mono font-bold text-sky-700">{o.name}</td>
-                      <td className="py-3 px-4 font-medium text-slate-900">{o.partner?.name || 'Cliente'}</td>
-                      <td className="py-3 px-4 text-xs text-slate-500">
-                        {new Date(o.date_order).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 px-4 text-right font-black text-slate-900">
-                        {formatCOP(o.amount_total)}
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
-                          Cotización
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center space-x-1.5">
-                          <a
-                            href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition"
-                            title="Descargar Cotización PDF"
-                          >
-                            <FileText className="w-4 h-4" />
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => handleConfirmOrder(o.id)}
-                            className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold transition cursor-pointer"
-                            title="Aprobar cotización y pasarla a Pedidos de Venta"
-                          >
-                            Pasar a Pedido
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteOrder(o.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                            title="Eliminar cotización"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {visibleOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan="6" className="py-10 text-center text-slate-400">
+                        {dateFilter.mode !== 'all' ? (
+                          <>No hay cotizaciones registradas en <b>{getDateFilterLabel(dateFilter)}</b>.</>
+                        ) : (
+                          <>No hay cotizaciones pendientes. Haz clic en <b>"+ Nueva Cotización"</b> para preparar una propuesta sin afectar facturación ni inventario.</>
+                        )}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    visibleOrders.map((o) => (
+                      <tr
+                        key={o.id}
+                        onClick={() => handleSelectOrder(o.id)}
+                        className="hover:bg-slate-50 cursor-pointer transition-colors"
+                      >
+                        <td className="py-3 px-4 font-mono font-bold text-sky-700">{o.name}</td>
+                        <td className="py-3 px-4 font-medium text-slate-900">{o.partner?.name || 'Cliente'}</td>
+                        <td className="py-3 px-4 text-xs text-slate-500">
+                          {new Date(o.date_order).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-slate-900">
+                          {formatCOP(o.amount_total)}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                            Cotización
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center space-x-1.5">
+                            <a
+                              href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition"
+                              title="Descargar Cotización PDF"
+                            >
+                              <FileText className="w-4 h-4" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleConfirmOrder(o.id)}
+                              className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold transition cursor-pointer"
+                              title="Aprobar cotización y pasarla a Pedidos de Venta"
+                            >
+                              Pasar a Pedido
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOrder(o.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                              title="Eliminar cotización"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         ) : (
           /* VISTA LISTA DE PEDIDOS DE VENTA CONFIRMADOS */
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-            <table className="w-full min-w-[700px] text-left text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
-                <tr>
-                  <th className="py-3 px-4">N° Pedido</th>
-                  <th className="py-3 px-4">Cliente</th>
-                  <th className="py-3 px-4">Fecha</th>
-                  <th className="py-3 px-4 text-right">Total</th>
-                  <th className="py-3 px-4 text-center">Estado Entrega</th>
-                  <th className="py-3 px-4 text-center">Estado Factura</th>
-                  <th className="py-3 px-4 text-center">Acciones</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {visibleOrders.length === 0 ? (
+          <div className="space-y-4">
+            <DateFilterBar
+              value={dateFilter}
+              onChange={setDateFilter}
+              totalCount={visibleOrders.length}
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                <span className="text-[11px] font-bold uppercase text-slate-400">
+                  Total Vendido {dateFilter.mode !== 'all' ? `· ${getDateFilterLabel(dateFilter)}` : ''}
+                </span>
+                <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(periodSummary.total)}</div>
+                <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                  {periodSummary.count} {periodSummary.count === 1 ? 'pedido' : 'pedidos'} · IVA {formatCOP(periodSummary.tax)}
+                </div>
+              </div>
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+                <span className="text-[11px] font-bold uppercase text-slate-400">Base Imponible</span>
+                <div className="text-xl font-black text-slate-800 mt-1 tabular-nums">{formatCOP(periodSummary.untaxed)}</div>
+              </div>
+              <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs">
+                <span className="text-[11px] font-bold uppercase text-blue-600">Pendientes del Periodo</span>
+                <div className="text-sm font-bold text-slate-800 mt-1.5 space-y-0.5 tabular-nums">
+                  <div>
+                    <span className="text-blue-700 font-black">{periodSummary.pendingInvoice}</span> por facturar ·{' '}
+                    <span className="text-amber-700 font-black">{periodSummary.pendingDelivery}</span> por entregar
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+              <table className="w-full min-w-[700px] text-left text-sm">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
                   <tr>
-                    <td colSpan="7" className="py-10 text-center text-slate-400">
-                      No hay pedidos de venta confirmados. Puedes aprobar una <b>Cotización</b> o pulsar <b>"+ Nuevo Pedido"</b>.
-                    </td>
+                    <th className="py-3 px-4">N° Pedido</th>
+                    <th className="py-3 px-4">Cliente</th>
+                    <th className="py-3 px-4">Fecha</th>
+                    <th className="py-3 px-4 text-right">Total</th>
+                    <th className="py-3 px-4 text-center">Estado Entrega</th>
+                    <th className="py-3 px-4 text-center">Estado Factura</th>
+                    <th className="py-3 px-4 text-center">Acciones</th>
                   </tr>
-                ) : (
-                  visibleOrders.map((o) => (
-                    <tr
-                      key={o.id}
-                      onClick={() => handleSelectOrder(o.id)}
-                      className="hover:bg-slate-50 cursor-pointer transition-colors"
-                    >
-                      <td className="py-3 px-4 font-mono font-bold text-blue-700">{o.name}</td>
-                      <td className="py-3 px-4 font-medium text-slate-900">{o.partner?.name || 'Cliente'}</td>
-                      <td className="py-3 px-4 text-xs text-slate-500">
-                        {new Date(o.date_order).toLocaleDateString()}
-                      </td>
-                      <td className="py-3 px-4 text-right font-black text-slate-900">
-                        {formatCOP(o.amount_total)}
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                            o.delivery_status === 'delivered'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {o.delivery_status === 'delivered' ? 'Entregado' : 'Pendiente'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-center">
-                        <span
-                          className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                            o.invoice_status === 'invoiced'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : o.invoice_status === 'to_invoice'
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {o.invoice_status === 'invoiced'
-                            ? 'Facturado'
-                            : o.invoice_status === 'to_invoice'
-                            ? 'Por Facturar'
-                            : 'No'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="inline-flex items-center space-x-1">
-                          <a
-                            href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
-                            title="Ver Pedido PDF"
-                          >
-                            <FileText className="w-4 h-4" />
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteOrder(o.id)}
-                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                            title="Eliminar pedido permanentemente"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {visibleOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="py-10 text-center text-slate-400">
+                        {dateFilter.mode !== 'all' ? (
+                          <>No hay pedidos de venta registrados en <b>{getDateFilterLabel(dateFilter)}</b>.</>
+                        ) : (
+                          <>No hay pedidos de venta confirmados. Puedes aprobar una <b>Cotización</b> o pulsar <b>"+ Nuevo Pedido"</b>.</>
+                        )}
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    visibleOrders.map((o) => (
+                      <tr
+                        key={o.id}
+                        onClick={() => handleSelectOrder(o.id)}
+                        className="hover:bg-slate-50 cursor-pointer transition-colors"
+                      >
+                        <td className="py-3 px-4 font-mono font-bold text-blue-700">{o.name}</td>
+                        <td className="py-3 px-4 font-medium text-slate-900">{o.partner?.name || 'Cliente'}</td>
+                        <td className="py-3 px-4 text-xs text-slate-500">
+                          {new Date(o.date_order).toLocaleDateString()}
+                        </td>
+                        <td className="py-3 px-4 text-right font-black text-slate-900">
+                          {formatCOP(o.amount_total)}
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                              o.delivery_status === 'delivered'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {o.delivery_status === 'delivered' ? 'Entregado' : 'Pendiente'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                              o.invoice_status === 'invoiced'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : o.invoice_status === 'to_invoice'
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {o.invoice_status === 'invoiced'
+                              ? 'Facturado'
+                              : o.invoice_status === 'to_invoice'
+                              ? 'Por Facturar'
+                              : 'No'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                          <div className="inline-flex items-center space-x-1">
+                            <a
+                              href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
+                              title="Ver Pedido PDF"
+                            >
+                              <FileText className="w-4 h-4" />
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteOrder(o.id)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                              title="Eliminar pedido permanentemente"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
