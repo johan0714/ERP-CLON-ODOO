@@ -53,25 +53,25 @@ export default function Header({
   };
 
   const appNames = {
-    dashboard: 'Tablero Principal',
-    sales: 'Ventas & Cotizaciones',
-    inventory: 'Almacén & Inventario',
-    invoicing: 'Facturación & Cobros',
-    contacts: 'Directorio de Contactos'
+    dashboard: 'Tablero',
+    sales: 'Ventas',
+    inventory: 'Inventario',
+    invoicing: 'Facturación y Cobros',
+    contacts: 'Terceros'
   };
 
   const subViewNames = {
-    main: 'Resumen Ejecutivo',
+    main: 'Tablero',
     quotations: 'Cotizaciones',
     orders: 'Pedidos de Venta',
-    pickings: 'Remisiones de Despacho',
-    products: 'Catálogo de Lubricantes & Filtros',
+    pickings: 'Remisiones',
+    products: 'Lubricantes y Filtros',
     invoices: 'Facturas de Cliente',
     receivables: 'Cartera Clientes (CxC)',
-    purchases: 'Compras & Proveedores (CxP)',
+    purchases: 'Compras y Proveedores (CxP)',
     customers: 'Clientes',
     suppliers: 'Proveedores',
-    all: 'Todos los Contactos'
+    all: 'Directorio General'
   };
 
   const handleSaveCity = async (selectedCity) => {
@@ -100,124 +100,133 @@ export default function Header({
 
   return (
     <>
-      <header className="h-16 bg-white border-b border-slate-200 px-4 flex items-center justify-between select-none z-20 shrink-0">
-        {/* Left: Hamburger & Navigation Breadcrumbs */}
-        <div className="flex items-center space-x-3">
+      <header className="h-14 bg-white border-b border-slate-200 px-4 flex items-center justify-between select-none z-20 shrink-0">
+        {/* Left: Hamburger & Simple Breadcrumb */}
+        <div className="flex items-center space-x-2.5 min-w-0">
           <button
             onClick={onToggleSidebar}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer md:hidden"
+            className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition cursor-pointer md:hidden"
             title="Abrir Menú"
           >
             <Menu className="w-5 h-5" />
           </button>
 
-          {/* Persistent Return to Home Button */}
-          {activeApp !== 'dashboard' && (
+          {/* Simple Enterprise Breadcrumb */}
+          <nav className="flex items-center space-x-1.5 text-xs min-w-0" aria-label="Ruta de navegación">
             <button
+              type="button"
               onClick={onNavigateHome}
-              className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-              title="Volver al Tablero Principal"
+              className={`font-medium transition cursor-pointer ${
+                activeApp === 'dashboard'
+                  ? 'text-slate-500 hover:text-slate-800'
+                  : 'text-slate-500 hover:text-blue-700'
+              }`}
             >
-              <Home className="w-4 h-4" />
-              <span className="hidden sm:inline">Inicio</span>
+              Inicio
             </button>
-          )}
-
-          {/* Breadcrumb Path */}
-          <div className="hidden lg:flex items-center space-x-2 text-xs">
-            <span className="font-semibold text-slate-400">Grupo Soluciones</span>
             <span className="text-slate-300">/</span>
-            <span className="font-bold text-slate-800">{appNames[activeApp] || 'ERP'}</span>
-            {activeSubView && activeApp !== 'dashboard' && (
+            {activeApp === 'dashboard' ? (
+              <span className="font-semibold text-slate-900 truncate">Tablero</span>
+            ) : (
               <>
-                <span className="text-slate-300">/</span>
-                <span className="text-slate-500 font-medium">{subViewNames[activeSubView] || activeSubView}</span>
+                <span className="font-semibold text-slate-800 truncate">{appNames[activeApp] || 'ERP'}</span>
+                {activeSubView && (
+                  <>
+                    <span className="text-slate-300 hidden sm:inline">/</span>
+                    <span className="text-slate-500 font-medium truncate hidden sm:inline">
+                      {subViewNames[activeSubView] || activeSubView}
+                    </span>
+                  </>
+                )}
               </>
             )}
-          </div>
+          </nav>
         </div>
 
-        {/* Center: Global Quick Search Input */}
-        <div className="flex-1 max-w-md mx-4 hidden md:block">
+        {/* Center: Compact Global Search Input (Ctrl K) */}
+        <div className="flex-1 max-w-sm mx-4 hidden md:block">
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
-              placeholder="Buscar aceites, filtros, pedidos, clientes o facturas..."
+              placeholder="Buscar referencias, clientes, pedidos o facturas..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-4 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 placeholder-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition"
+              className="w-full pl-8 pr-12 py-1.5 bg-slate-50 border border-slate-200 rounded-md text-xs text-slate-700 placeholder-slate-400 focus:bg-white focus:border-blue-600 transition"
             />
-            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 hidden xl:flex items-center space-x-0.5 text-[10px] text-slate-400 font-mono bg-slate-200/60 px-1.5 py-0.5 rounded">
+            <div className="absolute right-2 top-1/2 -translate-y-1/2 hidden xl:flex items-center space-x-0.5 text-[10px] text-slate-400 font-mono bg-white border border-slate-200 px-1.5 py-0.5 rounded">
               <span>Ctrl</span>
               <span>K</span>
             </div>
           </div>
         </div>
 
-        {/* Right: Sync button, Sede selector, Colombia currency badge, Notifications & User profile */}
+        {/* Right: Discreet Currency text, Status dot, Sede selector, Notifications & User profile */}
         <div className="flex items-center space-x-2">
-          {/* Live Multi-User Auto-Sync Indicator & Manual Refresh Button */}
+          {/* Discreet Currency/Tax reference text (no pill) */}
+          <span className="hidden xl:inline text-[11px] text-slate-400 font-medium pr-1 tabular-nums">
+            COP · IVA 19%/0%
+          </span>
+
+          {/* Connection / Sync indicator as small colored dot with tooltip */}
           <button
             type="button"
             onClick={handleManualSync}
-            title={`Sincronización automática cada 12s (última: ${lastSyncTime}). Haz clic para actualizar datos ahora mismo.`}
-            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 transition cursor-pointer"
+            title={
+              syncing
+                ? 'Sincronizando datos...'
+                : `Conectado y sincronizado (${lastSyncTime}). Clic para actualizar ahora.`
+            }
+            aria-label="Estado de conexión y sincronización"
+            className="p-2 rounded-md hover:bg-slate-100 transition cursor-pointer flex items-center justify-center"
           >
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-            <RefreshCw className={`w-3.5 h-3.5 text-emerald-700 ${syncing ? 'animate-spin' : ''}`} />
-            <span className="hidden sm:inline text-[11px] font-bold">
-              {syncing ? 'Sincronizando...' : `En vivo · ${lastSyncTime}`}
-            </span>
+            <span
+              className={`w-2 h-2 rounded-full ${
+                syncing ? 'bg-blue-500 animate-ping' : 'bg-emerald-500'
+              }`}
+            />
           </button>
 
-          {/* Active Sede Pill */}
+          {/* Active Sede selector (compact, sobrio) */}
           <button
             onClick={() => setCityModalOpen(true)}
-            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 hover:border-blue-300 bg-slate-50 hover:bg-blue-50/50 transition cursor-pointer text-left"
-            title="Haga clic para cambiar de sede (Bucaramanga o Barrancabermeja)"
+            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 transition cursor-pointer text-left"
+            title="Cambiar sede de operación (Bucaramanga / Barrancabermeja)"
           >
-            <MapPin className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-            <div className="text-[11px] leading-tight">
-              <span className="font-bold text-slate-700 block truncate max-w-[70px] xs:max-w-[110px] sm:max-w-[160px]">
-                {currentUser?.city || 'Bucaramanga'}
-              </span>
-            </div>
+            <MapPin className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <span className="text-xs font-medium text-slate-700 truncate max-w-[90px] sm:max-w-[150px]">
+              {currentUser?.city || 'Bucaramanga'}
+            </span>
             <ChevronDown className="w-3 h-3 text-slate-400" />
           </button>
 
-          {/* Currency indicator */}
-          <div className="hidden sm:flex items-center px-2 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
-            COP ($) • IVA 19% / 0%
-          </div>
-
           {/* Notifications Bell */}
           <button
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition relative cursor-pointer"
-            title="Centro de Notificaciones"
+            className="p-1.5 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition relative cursor-pointer"
+            title="Notificaciones"
           >
             <Bell className="w-4 h-4" />
-            <span className="w-2 h-2 rounded-full bg-blue-600 absolute top-1.5 right-1.5 ring-2 ring-white"></span>
+            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 absolute top-1.5 right-1.5"></span>
           </button>
 
           {/* User Profile Dropdown */}
-          <div className="relative">
+          <div className="relative pl-1 border-l border-slate-200">
             <button
               onClick={() => setUserMenuOpen(!userMenuOpen)}
-              className="flex items-center space-x-2 p-1.5 rounded-xl hover:bg-slate-100 transition cursor-pointer"
+              className="flex items-center space-x-2 px-1.5 py-1 rounded-md hover:bg-slate-100 transition cursor-pointer"
             >
-              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-xs">
+              <div className="w-7 h-7 rounded-md bg-slate-800 text-white font-semibold text-xs flex items-center justify-center">
                 {displayName.charAt(0).toUpperCase()}
               </div>
               <div className="hidden md:block text-left text-xs leading-tight">
-                <span className="font-bold text-slate-800 block truncate max-w-[220px]" title={displayName}>
+                <span className="font-semibold text-slate-800 block truncate max-w-[190px]" title={displayName}>
                   {displayName}
                 </span>
-                <span className="text-[10px] text-slate-500 font-medium capitalize">
+                <span className="text-[10px] text-slate-500 capitalize">
                   {currentUser?.role === 'admin' ? 'Administrador' : 'Empleado'}
                 </span>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronDown className="w-3 h-3 text-slate-400" />
             </button>
 
             {userMenuOpen && (

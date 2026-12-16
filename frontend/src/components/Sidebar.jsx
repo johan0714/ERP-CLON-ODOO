@@ -36,7 +36,7 @@ export default function Sidebar({
         {
           id: 'dashboard',
           subView: 'main',
-          label: 'Dashboard',
+          label: 'Tablero',
           icon: LayoutDashboard,
           badge: null
         }
@@ -269,10 +269,10 @@ export default function Sidebar({
 
           {(!collapsed || mobileOpen) && (
             <div className="mt-2.5 px-2 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-              <span>Versión 2.5 • Cloud</span>
-              <span className="flex items-center space-x-1 text-emerald-400 font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span>Online</span>
+              <span>Versión 2.5 • Nube</span>
+              <span className="flex items-center space-x-1 text-emerald-400 font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                <span>En línea</span>
               </span>
             </div>
           )}
