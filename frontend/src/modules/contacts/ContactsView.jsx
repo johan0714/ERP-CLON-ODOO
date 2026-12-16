@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
+import useAutoSync from '../../hooks/useAutoSync';
 import { Mail, Phone, MapPin, Building, User, Check, X } from 'lucide-react';
 
 export default function ContactsView({ subView = 'all', onHome }) {
@@ -26,12 +27,14 @@ export default function ContactsView({ subView = 'all', onHome }) {
   });
 
   useEffect(() => {
-    fetchContacts();
+    fetchContacts(false);
   }, [searchTerm, subView]);
 
-  const fetchContacts = async () => {
+  useAutoSync(() => fetchContacts(true), { intervalMs: 12000, enabled: !modalOpen });
+
+  const fetchContacts = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       let params = {};
       if (searchTerm) params.search = searchTerm;
       if (subView === 'customers') params.is_customer = true;
@@ -42,7 +45,7 @@ export default function ContactsView({ subView = 'all', onHome }) {
     } catch (err) {
       console.error('Error fetching contacts', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 

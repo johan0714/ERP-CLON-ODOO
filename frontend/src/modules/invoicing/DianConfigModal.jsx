@@ -885,6 +885,8 @@ export default function DianConfigModal({
                   <label className="block font-bold text-slate-700 mb-1">Correo Remitente (Usuario)</label>
                   <input
                     type="email"
+                    name="smtp_user_field"
+                    autoComplete="off"
                     value={dianConfig.smtp_user || ''}
                     onChange={(e) => setDianConfig({ ...dianConfig, smtp_user: e.target.value })}
                     placeholder="facturacion@tudominio.com"
@@ -895,9 +897,11 @@ export default function DianConfigModal({
                   <label className="block font-bold text-slate-700 mb-1">Contraseña de Aplicación</label>
                   <input
                     type="password"
+                    name="smtp_app_password_field"
+                    autoComplete="new-password"
                     value={dianConfig.smtp_password || ''}
                     onChange={(e) => setDianConfig({ ...dianConfig, smtp_password: e.target.value })}
-                    placeholder="••••••••••••••••"
+                    placeholder="Clave de 16 letras (sin espacios)"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:bg-white"
                   />
                 </div>

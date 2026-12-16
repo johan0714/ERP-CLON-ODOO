@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import api from '../api/client';
+import { triggerGlobalSync } from '../hooks/useAutoSync';
 import {
   Menu,
   Home,
@@ -13,7 +14,8 @@ import {
   Check,
   X,
   Shield,
-  UserCheck
+  UserCheck,
+  RefreshCw,
 } from 'lucide-react';
 
 export default function Header({
@@ -29,6 +31,26 @@ export default function Header({
   const [cityModalOpen, setCityModalOpen] = useState(false);
   const [savingCity, setSavingCity] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncTime, setLastSyncTime] = useState(() =>
+    new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })
+  );
+
+  useEffect(() => {
+    const onSynced = (e) => {
+      const ts = e.detail?.at ? new Date(e.detail.at) : new Date();
+      setLastSyncTime(ts.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }));
+      setSyncing(false);
+    };
+    window.addEventListener('erp:synced', onSynced);
+    return () => window.removeEventListener('erp:synced', onSynced);
+  }, []);
+
+  const handleManualSync = () => {
+    setSyncing(true);
+    triggerGlobalSync();
+    setTimeout(() => setSyncing(false), 1500);
+  };
 
   const appNames = {
     dashboard: 'Tablero Principal',
@@ -44,6 +66,8 @@ export default function Header({
     pickings: 'Remisiones de Despacho',
     products: 'Catálogo de Lubricantes & Filtros',
     invoices: 'Facturas de Cliente',
+    receivables: 'Cartera Clientes (CxC)',
+    purchases: 'Compras & Proveedores (CxP)',
     customers: 'Clientes',
     suppliers: 'Proveedores',
     all: 'Todos los Contactos'
@@ -130,8 +154,22 @@ export default function Header({
           </div>
         </div>
 
-        {/* Right: Sede selector, Colombia currency badge, Notifications & User profile */}
-        <div className="flex items-center space-x-2.5">
+        {/* Right: Sync button, Sede selector, Colombia currency badge, Notifications & User profile */}
+        <div className="flex items-center space-x-2">
+          {/* Live Multi-User Auto-Sync Indicator & Manual Refresh Button */}
+          <button
+            type="button"
+            onClick={handleManualSync}
+            title={`Sincronización automática cada 12s (última: ${lastSyncTime}). Haz clic para actualizar datos ahora mismo.`}
+            className="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 hover:bg-emerald-100 text-emerald-800 transition cursor-pointer"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <RefreshCw className={`w-3.5 h-3.5 text-emerald-700 ${syncing ? 'animate-spin' : ''}`} />
+            <span className="hidden sm:inline text-[11px] font-bold">
+              {syncing ? 'Sincronizando...' : `En vivo · ${lastSyncTime}`}
+            </span>
+          </button>
+
           {/* Active Sede Pill */}
           <button
             onClick={() => setCityModalOpen(true)}

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
+import useAutoSync from '../../hooks/useAutoSync';
 import { Package, Truck, CheckCircle2, Clock, Plus, X, AlertTriangle, Pencil, Trash2, Edit3, Save, Layers } from 'lucide-react';
 
 export function getPresentationBadge(uomName) {
@@ -74,33 +75,44 @@ export default function InventoryView({ subView = 'products', onHome }) {
 
   useEffect(() => {
     if (currentTab === 'products') {
-      fetchProducts();
+      fetchProducts(false);
     } else {
-      fetchPickings();
+      fetchPickings(false);
     }
   }, [currentTab, searchTerm]);
 
-  const fetchProducts = async () => {
+  useAutoSync(
+    async () => {
+      if (currentTab === 'products') {
+        await fetchProducts(true);
+      } else {
+        await fetchPickings(true);
+      }
+    },
+    { intervalMs: 12000, enabled: !productModalOpen }
+  );
+
+  const fetchProducts = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get('/inventory/products', { params: { search: searchTerm || undefined } });
       setProducts(res.data);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
-  const fetchPickings = async () => {
+  const fetchPickings = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get('/inventory/pickings');
       setPickings(res.data);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 

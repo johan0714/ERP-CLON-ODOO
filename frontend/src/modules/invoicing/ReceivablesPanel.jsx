@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../api/client';
 import { formatCOP } from '../../utils/format';
+import useAutoSync from '../../hooks/useAutoSync';
 import {
   FileText,
   AlertTriangle,
@@ -18,18 +19,20 @@ export default function ReceivablesPanel({ onSelectInvoice }) {
   const [expandedId, setExpandedId] = useState(null);
 
   useEffect(() => {
-    fetchReceivables();
+    fetchReceivables(false);
   }, []);
 
-  const fetchReceivables = async () => {
+  useAutoSync(() => fetchReceivables(true), { intervalMs: 12000 });
+
+  const fetchReceivables = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get('/invoicing/reports/receivables');
       setData(res.data);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 

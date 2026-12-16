@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import api from '../../api/client';
 import { formatCOP } from '../../utils/format';
 import Badge from '../../components/Badge';
+import useAutoSync from '../../hooks/useAutoSync';
 import {
   TrendingUp,
   Package,
@@ -49,12 +50,14 @@ export default function DashboardView({ onNavigateApp, onNewOrder, onNewProduct 
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    loadDashboardData();
+    loadDashboardData(false);
   }, []);
 
-  const loadDashboardData = async () => {
+  useAutoSync(() => loadDashboardData(true), { intervalMs: 12000 });
+
+  const loadDashboardData = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const [metricsRes, ordersRes, productsRes] = await Promise.allSettled([
         api.get('/dashboard/metrics'),
         api.get('/sales/'),

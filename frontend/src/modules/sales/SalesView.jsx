@@ -3,6 +3,7 @@ import api from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
 import { getPresentationBadge, COMMERCIAL_PRESENTATIONS } from '../inventory/InventoryView';
+import useAutoSync from '../../hooks/useAutoSync';
 import {
   FileText,
   Truck,
@@ -37,19 +38,33 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
   });
 
   useEffect(() => {
-    fetchOrders();
+    fetchOrders(false);
     fetchMetadata();
   }, [searchTerm]);
 
-  const fetchOrders = async () => {
+  useAutoSync(
+    async () => {
+      await fetchOrders(true);
+      await fetchMetadata();
+      if (selectedOrder?.id) {
+        try {
+          const res = await api.get(`/sales/${selectedOrder.id}`);
+          setSelectedOrder(res.data);
+        } catch {}
+      }
+    },
+    { intervalMs: 12000, enabled: !isCreating }
+  );
+
+  const fetchOrders = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get('/sales/', { params: { search: searchTerm || undefined } });
       setOrders(res.data);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 

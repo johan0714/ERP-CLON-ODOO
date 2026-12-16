@@ -8,6 +8,7 @@ import InvoiceCreateModal from './InvoiceCreateModal';
 import CreditDebitNoteModal from './CreditDebitNoteModal';
 import PurchaseCreateModal from './PurchaseCreateModal';
 import ReceivablesPanel from './ReceivablesPanel';
+import useAutoSync from '../../hooks/useAutoSync';
 import {
   CreditCard,
   ArrowLeft,
@@ -159,10 +160,26 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
   }, [subView]);
 
   useEffect(() => {
-    fetchInvoices();
+    fetchInvoices(false);
     fetchPurchases();
     fetchDianConfig();
   }, []);
+
+  useAutoSync(
+    async () => {
+      await Promise.all([fetchInvoices(true), fetchPurchases()]);
+      if (!dianModalOpen) {
+        await fetchDianConfig();
+      }
+      if (selectedInvoice?.id) {
+        try {
+          const res = await api.get(`/invoicing/${selectedInvoice.id}`);
+          setSelectedInvoice(res.data);
+        } catch {}
+      }
+    },
+    { intervalMs: 12000 }
+  );
 
   useEffect(() => {
     if (defaultInvoiceId) {
@@ -179,15 +196,15 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
     }
   };
 
-  const fetchInvoices = async () => {
+  const fetchInvoices = async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const res = await api.get('/invoicing/', { params: { move_type: 'all' } });
       setInvoices(res.data || []);
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
