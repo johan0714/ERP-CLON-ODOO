@@ -127,6 +127,7 @@ class SaleOrderLineOut(BaseModel):
 class SaleOrderCreate(BaseModel):
     partner_id: int
     note: Optional[str] = None
+    auto_confirm: bool = False
     lines: List[SaleOrderLineCreate]
 
 

@@ -29,7 +29,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from backend.app.models.models import AccountMove, AccountPayment, DianConfig
+from backend.app.models.models import AccountMove, AccountPayment, DianConfig, SaleOrder
 from backend.app.services.dian_service import (
     PAYMENT_MEANS_LABELS,
     clean_nit,
@@ -1125,6 +1125,214 @@ def generate_customer_statement_pdf_bytes(
     story.append(Paragraph(
         f"Agradecemos confirmar su pago enviando el soporte al correo {config.company_email or ''} · {config.company_name}",
         ParagraphStyle("stf", parent=s_small, alignment=1),
+    ))
+
+    doc.build(story)
+    return buffer.getvalue()
+
+
+# ==============================================================================
+# COTIZACIÓN COMERCIAL / PEDIDO DE VENTA PDF (SIN VALIDEZ FISCAL DIAN)
+# ==============================================================================
+
+def generate_quotation_pdf_bytes(config: DianConfig, order: SaleOrder) -> bytes:
+    """Genera un PDF profesional de Cotización Comercial (o Pedido de Venta) para enviar al cliente."""
+    buffer = io.BytesIO()
+    is_quote = order.state in ("draft", "sent")
+    title_label = "COTIZACIÓN COMERCIAL" if is_quote else "PEDIDO DE VENTA"
+
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=letter,
+        leftMargin=1.4 * cm,
+        rightMargin=1.4 * cm,
+        topMargin=1.2 * cm,
+        bottomMargin=1.2 * cm,
+        title=f"{title_label} {order.name}",
+    )
+
+    styles = getSampleStyleSheet()
+    accent = colors.HexColor("#0284c7") if is_quote else colors.HexColor("#1d4ed8")
+    dark = colors.HexColor("#0f172a")
+    muted = colors.HexColor("#475569")
+    light_bg = colors.HexColor("#f8fafc")
+    border_col = colors.HexColor("#cbd5e1")
+
+    s_title = ParagraphStyle("qt_t", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=dark)
+    s_small = ParagraphStyle("qt_s", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=11, textColor=muted)
+    s_bold = ParagraphStyle("qt_b", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8, leading=11, textColor=dark)
+    s_th = ParagraphStyle("qt_th", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.5, leading=10, textColor=colors.white)
+    s_th_r = ParagraphStyle("qt_thr", parent=s_th, alignment=2)
+    s_td = ParagraphStyle("qt_td", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=10.5, textColor=dark)
+    s_td_r = ParagraphStyle("qt_tdr", parent=s_td, alignment=2)
+    s_td_rb = ParagraphStyle("qt_tdrb", parent=s_bold, alignment=2)
+
+    nit_clean, dv_calc = clean_nit(config.company_nit)
+    dv = config.company_dv or dv_calc
+    order_date = order.date_order.strftime("%Y-%m-%d") if order.date_order else ""
+
+    story = []
+
+    logo_img = _build_logo_flowable(config, max_w_cm=2.9, max_h_cm=2.0)
+    issuer_block = [
+        Paragraph(config.company_name or "Empresa", s_title),
+        Paragraph(
+            f"<b>NIT:</b> {nit_clean}-{dv}<br/>"
+            f"{config.company_address or ''} · {config.company_city_name or ''}<br/>"
+            f"Tel: {config.company_phone or '-'} · Email: {config.company_email or '-'}",
+            s_small,
+        ),
+    ]
+    left_h = Table([[logo_img, issuer_block]], colWidths=[3.2 * cm, 8.2 * cm]) if logo_img else issuer_block
+    if logo_img:
+        left_h.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+
+    right_box = Table(
+        [
+            [Paragraph(title_label, ParagraphStyle("qbt", parent=s_th, fontSize=9.5, alignment=1))],
+            [Paragraph(f"N° {order.name}", ParagraphStyle("qbn", parent=s_bold, fontSize=13, leading=16, textColor=accent, alignment=1))],
+            [Paragraph(
+                f"<b>Fecha:</b> {order_date}<br/>"
+                f"<b>Estado:</b> {'Propuesta / Oferta Comercial' if is_quote else 'Confirmado'}",
+                ParagraphStyle("qbs", parent=s_small, alignment=1),
+            )],
+        ],
+        colWidths=[7.2 * cm],
+    )
+    right_box.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (0, 0), accent),
+        ("BACKGROUND", (0, 1), (0, 2), light_bg),
+        ("BOX", (0, 0), (-1, -1), 0.8, border_col),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    ]))
+
+    hdr = Table([[left_h, right_box]], colWidths=[11.4 * cm, 7.4 * cm])
+    hdr.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    story.append(hdr)
+    story.append(Spacer(1, 4 * mm))
+
+    partner = order.partner
+    client_tbl = Table(
+        [[
+            Paragraph(
+                f"<b>CLIENTE:</b> {partner.name if partner else 'Cliente'}<br/>"
+                f"<b>NIT / C.C.:</b> {partner.vat if partner and partner.vat else '-'}<br/>"
+                f"<b>Dirección:</b> {partner.street if partner and partner.street else '-'} ({partner.city if partner and partner.city else ''})",
+                s_small,
+            ),
+            Paragraph(
+                f"<b>Teléfono:</b> {partner.phone if partner and partner.phone else '-'}<br/>"
+                f"<b>Correo:</b> {partner.email if partner and partner.email else '-'}<br/>"
+                f"<b>Moneda:</b> Pesos Colombianos (COP)",
+                s_small,
+            ),
+        ]],
+        colWidths=[10.2 * cm, 8.6 * cm],
+    )
+    client_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+        ("BOX", (0, 0), (-1, -1), 0.6, border_col),
+        ("TOPPADDING", (0, 0), (-1, -1), 6),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+        ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+    ]))
+    story.append(client_tbl)
+    story.append(Spacer(1, 4 * mm))
+
+    rows = [[
+        Paragraph("#", s_th),
+        Paragraph("Producto / Descripción", s_th),
+        Paragraph("Presentación", s_th),
+        Paragraph("Cant.", s_th_r),
+        Paragraph("Vlr. Unitario", s_th_r),
+        Paragraph("IVA", s_th_r),
+        Paragraph("Total Línea", s_th_r),
+    ]]
+    for idx, line in enumerate(order.order_lines, 1):
+        rate = float(line.tax_percent if line.tax_percent is not None else 0.0)
+        rows.append([
+            Paragraph(str(idx), s_td),
+            Paragraph(line.name, s_td),
+            Paragraph(line.uom_name or "Unidades", s_td),
+            Paragraph(f"{float(line.product_uom_qty):g}", s_td_r),
+            Paragraph(_fmt_cop(line.price_unit), s_td_r),
+            Paragraph("0% Excl." if rate == 0 else f"{rate:g}%", s_td_r),
+            Paragraph(_fmt_cop(line.price_total), s_td_rb),
+        ])
+
+    tbl = Table(rows, colWidths=[0.8 * cm, 6.9 * cm, 2.7 * cm, 1.3 * cm, 2.5 * cm, 1.6 * cm, 3.0 * cm], repeatRows=1)
+    tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, 0), dark),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, light_bg]),
+        ("GRID", (0, 0), (-1, -1), 0.4, border_col),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+    ]))
+    story.append(tbl)
+    story.append(Spacer(1, 4 * mm))
+
+    tot_tbl = Table(
+        [
+            [Paragraph("Subtotal (Base Imponible):", s_small), Paragraph(_fmt_cop(order.amount_untaxed), s_td_rb)],
+            [Paragraph("Total Impuestos (IVA):", s_small), Paragraph(_fmt_cop(order.amount_tax), s_td_rb)],
+            [
+                Paragraph("<b>TOTAL COTIZACIÓN (COP):</b>" if is_quote else "<b>TOTAL PEDIDO (COP):</b>", ParagraphStyle("qt_tot", parent=s_bold, fontSize=8.5, textColor=colors.white)),
+                Paragraph(f"<b>{_fmt_cop(order.amount_total)}</b>", ParagraphStyle("qt_totv", parent=s_td_rb, fontSize=9.5, textColor=colors.white)),
+            ],
+        ],
+        colWidths=[5.0 * cm, 3.4 * cm],
+    )
+    tot_tbl.setStyle(TableStyle([
+        ("BACKGROUND", (0, 2), (-1, 2), accent),
+        ("BOX", (0, 0), (-1, -1), 0.6, border_col),
+        ("LINEBELOW", (0, 0), (-1, 1), 0.4, border_col),
+        ("TOPPADDING", (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+    ]))
+
+    notes_para = Paragraph(f"<b>Condiciones / Notas:</b><br/>{order.note or 'Validez de la oferta: 15 días calendario. Precios sujetos a disponibilidad.'}", s_small)
+    summary_tbl = Table([[notes_para, "", tot_tbl]], colWidths=[9.8 * cm, 0.6 * cm, 8.4 * cm])
+    summary_tbl.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+    story.append(summary_tbl)
+    story.append(Spacer(1, 3.5 * mm))
+
+    story.append(Table(
+        [[Paragraph(f"<b>VALOR EN LETRAS:</b> SON {number_to_cop_words(order.amount_total)}", s_bold)]],
+        colWidths=[18.8 * cm],
+        style=TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), light_bg),
+            ("BOX", (0, 0), (-1, -1), 0.5, border_col),
+            ("TOPPADDING", (0, 0), (-1, -1), 5),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ("LEFTPADDING", (0, 0), (-1, -1), 8),
+        ]),
+    ))
+
+    if config.bank_info:
+        story.append(Spacer(1, 3 * mm))
+        story.append(Table(
+            [[Paragraph(f"<b>Medios de Pago / Datos Bancarios:</b><br/>{config.bank_info.replace(chr(10), '<br/>')}", s_small)]],
+            colWidths=[18.8 * cm],
+            style=TableStyle([
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#eff6ff")),
+                ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#bfdbfe")),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+            ]),
+        ))
+
+    story.append(Spacer(1, 4 * mm))
+    story.append(Paragraph(
+        f"Documento informativo (No constituye Factura Electrónica de Venta) · {config.company_name}",
+        ParagraphStyle("qtf", parent=s_small, alignment=1),
     ))
 
     doc.build(story)

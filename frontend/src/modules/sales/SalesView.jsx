@@ -16,7 +16,14 @@ import {
   ChevronRight
 } from 'lucide-react';
 
-export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
+export default function SalesView({
+  subView = 'orders',
+  onOpenDelivery,
+  onOpenInvoice,
+  onSwitchToOrders,
+  onHome,
+}) {
+  const isQuotationsView = subView === 'quotations';
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -27,6 +34,11 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
   // Active Order (Form View)
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [isCreating, setIsCreating] = useState(false);
+
+  useEffect(() => {
+    setSelectedOrder(null);
+    setIsCreating(false);
+  }, [subView]);
 
   // New Order Form state
   const [newOrderData, setNewOrderData] = useState({
@@ -272,6 +284,7 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
       const res = await api.post('/sales/', {
         partner_id: parseInt(newOrderData.partner_id),
         note: newOrderData.note,
+        auto_confirm: !isQuotationsView,
         lines: newOrderData.lines.map((l) => ({
           product_id: parseInt(l.product_id),
           name: l.name,
@@ -285,18 +298,28 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
       setSelectedOrder(res.data);
       fetchOrders();
     } catch (err) {
-      alert('Error al guardar presupuesto: ' + (err.response?.data?.detail || err.message));
+      alert(
+        (isQuotationsView ? 'Error al guardar cotización: ' : 'Error al crear pedido: ') +
+          (err.response?.data?.detail || err.message)
+      );
     }
   };
 
-  const handleConfirmOrder = async () => {
-    if (!selectedOrder) return;
+  const handleConfirmOrder = async (orderIdOverride = null) => {
+    const targetId = orderIdOverride || selectedOrder?.id;
+    if (!targetId) return;
     try {
-      const res = await api.post(`/sales/${selectedOrder.id}/confirm`);
-      setSelectedOrder(res.data);
+      const res = await api.post(`/sales/${targetId}/confirm`);
       fetchOrders();
+      if (isQuotationsView) {
+        alert(`¡Cotización ${res.data.name} aprobada! Se movió a Pedidos de Venta y se generó su Remisión de Entrega.`);
+        setSelectedOrder(null);
+        if (onSwitchToOrders) onSwitchToOrders();
+      } else {
+        setSelectedOrder(res.data);
+      }
     } catch (err) {
-      alert('Error al confirmar pedido: ' + (err.response?.data?.detail || err.message));
+      alert('Error al aprobar cotización: ' + (err.response?.data?.detail || err.message));
     }
   };
 
@@ -329,6 +352,14 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
     }
   };
 
+  const visibleOrders = orders.filter((o) =>
+    isQuotationsView
+      ? o.state === 'draft' || o.state === 'sent'
+      : o.state === 'sale' || o.state === 'done'
+  );
+
+  const sectionLabel = isQuotationsView ? 'Cotizaciones' : 'Pedidos de Venta';
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       {/* Control Panel */}
@@ -336,18 +367,19 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
         onHome={onHome}
         breadcrumbs={
           selectedOrder
-            ? [{ label: 'Ventas', onClick: () => setSelectedOrder(null) }, { label: selectedOrder.name }]
+            ? [{ label: sectionLabel, onClick: () => setSelectedOrder(null) }, { label: selectedOrder.name }]
             : isCreating
-            ? [{ label: 'Ventas', onClick: () => setIsCreating(false) }, { label: 'Nuevo Presupuesto' }]
-            : [{ label: 'Ventas' }, { label: 'Presupuestos y Pedidos' }]
+            ? [
+                { label: sectionLabel, onClick: () => setIsCreating(false) },
+                { label: isQuotationsView ? 'Nueva Cotización' : 'Nuevo Pedido Directo' },
+              ]
+            : [{ label: 'Operaciones & Ventas' }, { label: sectionLabel }]
         }
         onNew={!selectedOrder && !isCreating ? handleStartNew : null}
-        newButtonLabel="Nuevo Pedido"
+        newButtonLabel={isQuotationsView ? '+ Nueva Cotización' : '+ Nuevo Pedido'}
         searchTerm={!selectedOrder && !isCreating ? searchTerm : undefined}
         onSearchChange={!selectedOrder && !isCreating ? setSearchTerm : undefined}
-        showViewSwitcher={!selectedOrder && !isCreating}
-        viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        showViewSwitcher={false}
         extraButtons={
           (selectedOrder || isCreating) && (
             <button
@@ -366,12 +398,16 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
 
       <div className="flex-1 overflow-auto p-5">
         {isCreating ? (
-          /* FORMULARIO NUEVO PRESUPUESTO */
+          /* FORMULARIO NUEVA COTIZACIÓN O PEDIDO DIRECTO */
           <div className="max-w-4xl mx-auto bg-white rounded-xl border border-slate-200 shadow-md p-6">
             <div className="flex items-center justify-between pb-4 border-b mb-6">
               <div>
-                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">Nuevo Documento</span>
-                <h2 className="text-2xl font-black text-slate-900">Borrador de Presupuesto</h2>
+                <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                  {isQuotationsView ? 'Propuesta Comercial (No genera cobro ni remisión)' : 'Venta en Firme (Genera remisión automáticamente)'}
+                </span>
+                <h2 className="text-2xl font-black text-slate-900">
+                  {isQuotationsView ? 'Nueva Cotización' : 'Nuevo Pedido de Venta'}
+                </h2>
               </div>
             </div>
 
@@ -619,7 +655,7 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
                         <span className="font-semibold">{formatCOP(calculateNewOrderTotals().tax)}</span>
                       </div>
                       <div className="flex justify-between text-base font-black text-slate-900 pt-2 border-t border-slate-200">
-                        <span>Total Presupuesto:</span>
+                        <span>{isQuotationsView ? 'Total Cotización:' : 'Total Pedido:'}</span>
                         <span className="text-blue-700">{formatCOP(calculateNewOrderTotals().total)}</span>
                       </div>
                     </div>
@@ -637,26 +673,29 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-sm font-bold shadow-md cursor-pointer transition active:scale-95"
+                  className={`px-6 py-2 text-white rounded-lg text-sm font-bold shadow-md cursor-pointer transition active:scale-95 ${
+                    isQuotationsView ? 'bg-sky-600 hover:bg-sky-700' : 'bg-blue-700 hover:bg-blue-800'
+                  }`}
                 >
-                  Guardar Presupuesto
+                  {isQuotationsView ? 'Guardar Cotización' : 'Crear y Confirmar Pedido'}
                 </button>
               </div>
             </form>
           </div>
         ) : selectedOrder ? (
-          /* VISTA FORMULARIO ESTILO ODOO CON SMART BUTTONS Y PIPELINE */
+          /* VISTA FORMULARIO DETALLE (COTIZACIÓN O PEDIDO DE VENTA) */
           <div className="max-w-4xl mx-auto bg-white rounded-xl border border-slate-200 shadow-md overflow-hidden">
-            {/* Odoo Action Bar & Status Stepper */}
+            {/* Action Bar & Status Stepper */}
             <div className="bg-slate-50 border-b border-slate-200 px-6 py-3 flex flex-wrap items-center justify-between gap-3">
               {/* Acciones de Flujo */}
-              <div className="flex items-center space-x-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {selectedOrder.state === 'draft' && (
                   <button
-                    onClick={handleConfirmOrder}
-                    className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-sm transition active:scale-95 cursor-pointer uppercase tracking-wider"
+                    onClick={() => handleConfirmOrder()}
+                    className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-sm transition active:scale-95 cursor-pointer uppercase tracking-wider flex items-center space-x-1.5"
                   >
-                    Confirmar Pedido
+                    <CheckCircle className="w-3.5 h-3.5" />
+                    <span>Aprobar → Pasar a Pedido</span>
                   </button>
                 )}
 
@@ -669,27 +708,37 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
                   </button>
                 )}
 
+                <a
+                  href={`${api.defaults.baseURL}/sales/${selectedOrder.id}/pdf`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-bold transition"
+                >
+                  <FileText className="w-3.5 h-3.5 text-sky-600" />
+                  <span>{selectedOrder.state === 'draft' ? 'Descargar Cotización PDF' : 'Ver Pedido PDF'}</span>
+                </a>
+
                 <button
                   type="button"
                   onClick={() => handleDeleteOrder(selectedOrder.id)}
                   className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 text-xs font-bold transition cursor-pointer"
-                  title="Eliminar este pedido permanentemente"
+                  title="Eliminar permanentemente"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
-                  <span>Eliminar Pedido</span>
+                  <span>{selectedOrder.state === 'draft' ? 'Eliminar Cotización' : 'Eliminar Pedido'}</span>
                 </button>
               </div>
 
-              {/* Status Stepper (Borrador -> Pedido de Venta -> Bloqueado) */}
+              {/* Status Badge */}
               <div className="flex items-center text-xs font-bold rounded-lg border border-slate-200 overflow-hidden bg-white">
                 <div
                   className={`px-3 py-1.5 ${
                     selectedOrder.state === 'draft'
-                      ? 'bg-blue-700 text-white'
+                      ? 'bg-sky-600 text-white'
                       : 'text-slate-400 bg-slate-50'
                   }`}
                 >
-                  Presupuesto
+                  Cotización
                 </div>
                 <div
                   className={`px-3 py-1.5 border-l border-slate-200 ${
@@ -703,40 +752,42 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
               </div>
             </div>
 
-            {/* Smart Buttons Bar */}
-            <div className="px-6 py-3 border-b border-slate-100 flex justify-end gap-2 bg-white">
-              {selectedOrder.pickings_count > 0 && (
-                <button
-                  onClick={() => onOpenDelivery && onOpenDelivery(selectedOrder.name)}
-                  className="flex items-center space-x-2 border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 transition cursor-pointer"
-                >
-                  <Truck className="w-4 h-4 text-amber-600" />
-                  <div className="text-left">
-                    <div className="text-[10px] text-slate-400 uppercase">Entrega</div>
-                    <div>{selectedOrder.pickings_count} Remisión(es)</div>
-                  </div>
-                </button>
-              )}
+            {/* Smart Buttons Bar (solo para Pedidos Confirmados) */}
+            {selectedOrder.state === 'sale' && (selectedOrder.pickings_count > 0 || selectedOrder.invoices_count > 0) && (
+              <div className="px-6 py-3 border-b border-slate-100 flex justify-end gap-2 bg-white">
+                {selectedOrder.pickings_count > 0 && (
+                  <button
+                    onClick={() => onOpenDelivery && onOpenDelivery(selectedOrder.name)}
+                    className="flex items-center space-x-2 border border-slate-200 hover:border-amber-400 hover:bg-amber-50/50 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 transition cursor-pointer"
+                  >
+                    <Truck className="w-4 h-4 text-amber-600" />
+                    <div className="text-left">
+                      <div className="text-[10px] text-slate-400 uppercase">Entrega</div>
+                      <div>{selectedOrder.pickings_count} Remisión(es)</div>
+                    </div>
+                  </button>
+                )}
 
-              {selectedOrder.invoices_count > 0 && (
-                <button
-                  onClick={() => onOpenInvoice && onOpenInvoice(selectedOrder.id)}
-                  className="flex items-center space-x-2 border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 transition cursor-pointer"
-                >
-                  <Receipt className="w-4 h-4 text-emerald-600" />
-                  <div className="text-left">
-                    <div className="text-[10px] text-slate-400 uppercase">Facturación</div>
-                    <div>{selectedOrder.invoices_count} Factura(s)</div>
-                  </div>
-                </button>
-              )}
-            </div>
+                {selectedOrder.invoices_count > 0 && (
+                  <button
+                    onClick={() => onOpenInvoice && onOpenInvoice(selectedOrder.id)}
+                    className="flex items-center space-x-2 border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/50 px-3 py-1.5 rounded-lg text-xs font-bold text-slate-700 transition cursor-pointer"
+                  >
+                    <Receipt className="w-4 h-4 text-emerald-600" />
+                    <div className="text-left">
+                      <div className="text-[10px] text-slate-400 uppercase">Facturación</div>
+                      <div>{selectedOrder.invoices_count} Factura(s)</div>
+                    </div>
+                  </button>
+                )}
+              </div>
+            )}
 
-            {/* Hoja de Pedido */}
+            {/* Hoja del Documento */}
             <div className="p-6 space-y-6">
               <div>
                 <span className="text-xs uppercase font-extrabold text-slate-400">
-                  {selectedOrder.state === 'draft' ? 'Presupuesto' : 'Pedido de Venta'}
+                  {selectedOrder.state === 'draft' ? 'Cotización Comercial' : 'Pedido de Venta'}
                 </span>
                 <h1 className="text-3xl font-black text-slate-900 tracking-tight">{selectedOrder.name}</h1>
               </div>
@@ -746,44 +797,62 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
                 <div>
                   <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Cliente</span>
                   <div className="font-bold text-slate-900 text-base">{selectedOrder.partner?.name}</div>
-                  <div className="text-xs text-slate-500">{selectedOrder.partner?.vat || 'Sin NIF'}</div>
+                  <div className="text-xs text-slate-500">{selectedOrder.partner?.vat || 'Sin NIT'}</div>
                   <div className="text-xs text-slate-500">{selectedOrder.partner?.email}</div>
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Detalles de Entrega</span>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+                    {selectedOrder.state === 'draft' ? 'Datos de la Cotización' : 'Detalles de Entrega y Facturación'}
+                  </span>
                   <div className="text-xs text-slate-700">
                     <span className="font-semibold">Fecha:</span>{' '}
                     {new Date(selectedOrder.date_order).toLocaleDateString()}
                   </div>
-                  <div className="text-xs text-slate-700 mt-1">
-                    <span className="font-semibold">Estado Entrega:</span>{' '}
-                    <span className="font-bold capitalize text-amber-700">{selectedOrder.delivery_status}</span>
-                  </div>
-                  <div className="text-xs text-slate-700 mt-1">
-                    <span className="font-semibold">Estado Facturación:</span>{' '}
-                    <span className="font-bold capitalize text-emerald-700">
-                      {selectedOrder.invoice_status === 'to_invoice'
-                        ? 'Para Facturar'
-                        : selectedOrder.invoice_status === 'invoiced'
-                        ? 'Totalmente Facturado'
-                        : 'Nada que facturar'}
-                    </span>
-                  </div>
+                  {selectedOrder.state === 'draft' ? (
+                    <div className="text-xs text-sky-700 font-semibold mt-1">
+                      Propuesta comercial sin compromiso de stock ni facturación hasta ser aprobada.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="text-xs text-slate-700 mt-1">
+                        <span className="font-semibold">Estado Entrega:</span>{' '}
+                        <span className="font-bold capitalize text-amber-700">
+                          {selectedOrder.delivery_status === 'delivered' ? 'Entregado' : 'Pendiente'}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-700 mt-1">
+                        <span className="font-semibold">Estado Facturación:</span>{' '}
+                        <span className="font-bold capitalize text-emerald-700">
+                          {selectedOrder.invoice_status === 'to_invoice'
+                            ? 'Para Facturar'
+                            : selectedOrder.invoice_status === 'invoiced'
+                            ? 'Totalmente Facturado'
+                            : 'No facturable'}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
               {/* Tabla de Líneas */}
               <div>
-                <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">Líneas de Pedido</h4>
+                <h4 className="text-xs font-bold uppercase text-slate-500 mb-2">
+                  {selectedOrder.state === 'draft' ? 'Productos Cotizados' : 'Líneas de Pedido'}
+                </h4>
                 <div className="border border-slate-200 rounded-xl overflow-x-auto">
-                  <table className="w-full min-w-[580px] text-left text-xs">
+                  <table className="w-full min-w-[540px] text-left text-xs">
                     <thead className="bg-slate-100 text-slate-600 uppercase font-semibold">
                       <tr>
                         <th className="py-2.5 px-3">Producto / Concepto</th>
                         <th className="py-2.5 px-2 text-center w-28">Presentación</th>
-                        <th className="py-2.5 px-3 text-right">Cant. Pedida</th>
-                        <th className="py-2.5 px-3 text-right">Cant. Entregada</th>
-                        <th className="py-2.5 px-3 text-right">Cant. Facturada</th>
+                        <th className="py-2.5 px-3 text-right">Cantidad</th>
+                        {selectedOrder.state === 'sale' && (
+                          <>
+                            <th className="py-2.5 px-3 text-right">Entregada</th>
+                            <th className="py-2.5 px-3 text-right">Facturada</th>
+                          </>
+                        )}
                         <th className="py-2.5 px-3 text-right">Precio Unitario</th>
                         <th className="py-2.5 px-3 text-right">IVA</th>
                         <th className="py-2.5 px-3 text-right">Subtotal</th>
@@ -802,13 +871,17 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-right font-bold">{l.product_uom_qty}</td>
-                            <td className="py-2.5 px-3 text-right font-semibold text-amber-700">{l.qty_delivered}</td>
-                            <td className="py-2.5 px-3 text-right font-semibold text-emerald-700">{l.qty_invoiced}</td>
+                            {selectedOrder.state === 'sale' && (
+                              <>
+                                <td className="py-2.5 px-3 text-right font-semibold text-amber-700">{l.qty_delivered}</td>
+                                <td className="py-2.5 px-3 text-right font-semibold text-emerald-700">{l.qty_invoiced}</td>
+                              </>
+                            )}
                             <td className="py-2.5 px-3 text-right">{formatCOP(l.price_unit)}</td>
                             <td className="py-2.5 px-3 text-right">
                               {l.tax_percent === 0 ? (
                                 <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  0% Exento
+                                  0% Sin IVA
                                 </span>
                               ) : (
                                 <span className="font-semibold text-slate-600">{l.tax_percent}%</span>
@@ -844,31 +917,106 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
               </div>
             </div>
           </div>
+        ) : isQuotationsView ? (
+          /* VISTA LISTA DE COTIZACIONES (SIN ESTADO POR FACTURAR NI REMISIONES) */
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+                <tr>
+                  <th className="py-3 px-4">N° Cotización</th>
+                  <th className="py-3 px-4">Cliente</th>
+                  <th className="py-3 px-4">Fecha</th>
+                  <th className="py-3 px-4 text-right">Total Cotizado</th>
+                  <th className="py-3 px-4 text-center">Estado</th>
+                  <th className="py-3 px-4 text-center">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {visibleOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="py-10 text-center text-slate-400">
+                      No hay cotizaciones pendientes. Haz clic en <b>"+ Nueva Cotización"</b> para preparar una propuesta sin afectar facturación ni inventario.
+                    </td>
+                  </tr>
+                ) : (
+                  visibleOrders.map((o) => (
+                    <tr
+                      key={o.id}
+                      onClick={() => handleSelectOrder(o.id)}
+                      className="hover:bg-slate-50 cursor-pointer transition-colors"
+                    >
+                      <td className="py-3 px-4 font-mono font-bold text-sky-700">{o.name}</td>
+                      <td className="py-3 px-4 font-medium text-slate-900">{o.partner?.name || 'Cliente'}</td>
+                      <td className="py-3 px-4 text-xs text-slate-500">
+                        {new Date(o.date_order).toLocaleDateString()}
+                      </td>
+                      <td className="py-3 px-4 text-right font-black text-slate-900">
+                        {formatCOP(o.amount_total)}
+                      </td>
+                      <td className="py-3 px-4 text-center">
+                        <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                          Cotización
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                        <div className="inline-flex items-center space-x-1.5">
+                          <a
+                            href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition"
+                            title="Descargar Cotización PDF"
+                          >
+                            <FileText className="w-4 h-4" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleConfirmOrder(o.id)}
+                            className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold transition cursor-pointer"
+                            title="Aprobar cotización y pasarla a Pedidos de Venta"
+                          >
+                            Pasar a Pedido
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteOrder(o.id)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                            title="Eliminar cotización"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         ) : (
-          /* VISTA LISTA DE PEDIDOS */
-          <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto shadow-2xs">
+          /* VISTA LISTA DE PEDIDOS DE VENTA CONFIRMADOS */
+          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
             <table className="w-full min-w-[700px] text-left text-sm">
               <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
                 <tr>
-                  <th className="py-3 px-4">Número</th>
+                  <th className="py-3 px-4">N° Pedido</th>
                   <th className="py-3 px-4">Cliente</th>
                   <th className="py-3 px-4">Fecha</th>
                   <th className="py-3 px-4 text-right">Total</th>
                   <th className="py-3 px-4 text-center">Estado Entrega</th>
                   <th className="py-3 px-4 text-center">Estado Factura</th>
-                  <th className="py-3 px-4 text-right">Estado Pedido</th>
-                  <th className="py-3 px-4 text-center w-14">Acciones</th>
+                  <th className="py-3 px-4 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {orders.length === 0 ? (
+                {visibleOrders.length === 0 ? (
                   <tr>
-                    <td colSpan="8" className="py-8 text-center text-slate-400">
-                      No hay pedidos registrados. Haz clic en "Nuevo Pedido" para crear un presupuesto.
+                    <td colSpan="7" className="py-10 text-center text-slate-400">
+                      No hay pedidos de venta confirmados. Puedes aprobar una <b>Cotización</b> o pulsar <b>"+ Nuevo Pedido"</b>.
                     </td>
                   </tr>
                 ) : (
-                  orders.map((o) => (
+                  visibleOrders.map((o) => (
                     <tr
                       key={o.id}
                       onClick={() => handleSelectOrder(o.id)}
@@ -910,26 +1058,26 @@ export default function SalesView({ onOpenDelivery, onOpenInvoice, onHome }) {
                             : 'No'}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-right">
-                        <span
-                          className={`text-xs font-bold px-2.5 py-1 rounded-full ${
-                            o.state === 'sale'
-                              ? 'bg-indigo-100 text-indigo-800'
-                              : 'bg-slate-200 text-slate-700'
-                          }`}
-                        >
-                          {o.state === 'sale' ? 'Pedido Venta' : 'Presupuesto'}
-                        </span>
-                      </td>
                       <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteOrder(o.id)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                          title="Eliminar pedido permanentemente"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center space-x-1">
+                          <a
+                            href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
+                            title="Ver Pedido PDF"
+                          >
+                            <FileText className="w-4 h-4" />
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteOrder(o.id)}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                            title="Eliminar pedido permanentemente"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))

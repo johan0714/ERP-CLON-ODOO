@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
 from backend.app.models.models import (
@@ -7,6 +7,8 @@ from backend.app.models.models import (
     StockPicking, StockMove, AccountMove, AccountMoveLine, IrSequence
 )
 from backend.app.schemas.schemas import SaleOrderCreate, SaleOrderOut
+from backend.app.services.dian_service import get_or_create_dian_config
+from backend.app.services.invoice_pdf_service import generate_quotation_pdf_bytes
 
 router = APIRouter(prefix="/sales", tags=["Ventas"])
 
@@ -44,20 +46,57 @@ def get_sales_order(order_id: int, db: Session = Depends(get_db)):
     return _enrich_order_counts(db, order)
 
 
+def _create_outgoing_picking_for_order(db: Session, order: SaleOrder):
+    """Genera Remisión de Entrega (StockPicking) para los productos almacenables del pedido."""
+    storable_lines = [l for l in order.order_lines if l.product and l.product.type == "product"]
+    if not storable_lines:
+        return
+    picking_name = IrSequence.get_next(db, "stock.picking.out")
+    picking = StockPicking(
+        name=picking_name,
+        partner_id=order.partner_id,
+        picking_type="outgoing",
+        origin=order.name,
+        state="assigned",
+        note=f"Entrega correspondiente al pedido {order.name}"
+    )
+    db.add(picking)
+    db.flush()
+
+    for line in storable_lines:
+        move = StockMove(
+            picking_id=picking.id,
+            product_id=line.product_id,
+            name=line.name,
+            uom_name=line.uom_name or (line.product.uom_name if line.product else "Unidad"),
+            product_uom_qty=line.product_uom_qty,
+            quantity_done=0.0,
+            state="assigned"
+        )
+        db.add(move)
+
+
 @router.post("/", response_model=SaleOrderOut)
 def create_sales_order(order_in: SaleOrderCreate, db: Session = Depends(get_db)):
     partner = db.query(ResPartner).filter(ResPartner.id == order_in.partner_id).first()
     if not partner:
         raise HTTPException(status_code=404, detail="Cliente no encontrado")
 
-    order_name = IrSequence.get_next(db, "sale.order")
+    if order_in.auto_confirm:
+        order_name = IrSequence.get_next(db, "sale.order")
+    else:
+        seq_q = db.query(IrSequence).filter(IrSequence.code == "sale.quotation").first()
+        if not seq_q:
+            db.add(IrSequence(code="sale.quotation", name="Cotizaciones", prefix="COT-", padding=4, next_number=1))
+            db.commit()
+        order_name = IrSequence.get_next(db, "sale.quotation")
 
     sale_order = SaleOrder(
         name=order_name,
         partner_id=order_in.partner_id,
         note=order_in.note,
-        state="draft",
-        invoice_status="no",
+        state="sale" if order_in.auto_confirm else "draft",
+        invoice_status="to_invoice" if order_in.auto_confirm else "no",
         delivery_status="pending",
         amount_untaxed=0.0,
         amount_tax=0.0,
@@ -99,50 +138,46 @@ def create_sales_order(order_in: SaleOrderCreate, db: Session = Depends(get_db))
     sale_order.amount_untaxed = round(total_untaxed, 2)
     sale_order.amount_tax = round(total_tax, 2)
     sale_order.amount_total = round(total_untaxed + total_tax, 2)
+    db.flush()
+
+    if order_in.auto_confirm:
+        db.refresh(sale_order)
+        _create_outgoing_picking_for_order(db, sale_order)
 
     db.commit()
     db.refresh(sale_order)
     return _enrich_order_counts(db, sale_order)
 
 
-@router.post("/{order_id}/confirm", response_model=SaleOrderOut)
-def confirm_sales_order(order_id: int, db: Session = Depends(get_db)):
-    """Confirma el presupuesto, convirtiéndolo en Pedido de Venta y generando la Remisión de Entrega."""
+@router.get("/{order_id}/pdf")
+def get_sales_order_pdf(order_id: int, db: Session = Depends(get_db)):
+    """Genera el PDF profesional de la Cotización Comercial o Pedido de Venta."""
     order = db.query(SaleOrder).filter(SaleOrder.id == order_id).first()
     if not order:
-        raise HTTPException(status_code=404, detail="Pedido no encontrado")
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+    config = get_or_create_dian_config(db)
+    pdf_bytes = generate_quotation_pdf_bytes(config, order)
+    prefix = "Cotizacion" if order.state in ("draft", "sent") else "Pedido"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="{prefix}_{order.name}.pdf"'},
+    )
+
+
+@router.post("/{order_id}/confirm", response_model=SaleOrderOut)
+def confirm_sales_order(order_id: int, db: Session = Depends(get_db)):
+    """Aprueba la cotización, convirtiéndola en Pedido de Venta y generando la Remisión de Entrega."""
+    order = db.query(SaleOrder).filter(SaleOrder.id == order_id).first()
+    if not order:
+        raise HTTPException(status_code=404, detail="Cotización no encontrada")
     if order.state == "sale":
         raise HTTPException(status_code=400, detail="El pedido ya está confirmado")
 
     order.state = "sale"
     order.invoice_status = "to_invoice"
 
-    # Generar Remisión de Entrega (Stock Picking) para productos almacenables
-    storable_lines = [l for l in order.order_lines if l.product and l.product.type == "product"]
-    if storable_lines:
-        picking_name = IrSequence.get_next(db, "stock.picking.out")
-        picking = StockPicking(
-            name=picking_name,
-            partner_id=order.partner_id,
-            picking_type="outgoing",
-            origin=order.name,
-            state="assigned",
-            note=f"Entrega correspondiente al pedido {order.name}"
-        )
-        db.add(picking)
-        db.flush()
-
-        for line in storable_lines:
-            move = StockMove(
-                picking_id=picking.id,
-                product_id=line.product_id,
-                name=line.name,
-                uom_name=line.uom_name or (line.product.uom_name if line.product else "Unidad"),
-                product_uom_qty=line.product_uom_qty,
-                quantity_done=0.0,
-                state="assigned"
-            )
-            db.add(move)
+    _create_outgoing_picking_for_order(db, order)
 
     db.commit()
     db.refresh(order)

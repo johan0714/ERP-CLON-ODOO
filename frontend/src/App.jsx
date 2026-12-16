@@ -143,7 +143,7 @@ export default function App() {
             <DashboardView
               currentUser={currentUser}
               onNavigateApp={handleSelectApp}
-              onNewOrder={() => handleSelectApp('sales', 'orders')}
+              onNewOrder={() => handleSelectApp('sales', 'quotations')}
               onNewContact={() => handleSelectApp('contacts', 'all')}
               onNewProduct={() => handleSelectApp('inventory', 'products')}
             />
@@ -151,9 +151,11 @@ export default function App() {
 
           {activeApp === 'sales' && (
             <SalesView
+              subView={activeSubView}
               currentUser={currentUser}
               onOpenDelivery={handleOpenDelivery}
               onOpenInvoice={handleOpenInvoice}
+              onSwitchToOrders={() => handleSelectApp('sales', 'orders')}
               onHome={() => handleSelectApp('dashboard', 'main')}
             />
           )}

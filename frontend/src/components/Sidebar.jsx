@@ -47,8 +47,15 @@ export default function Sidebar({
       items: [
         {
           id: 'sales',
+          subView: 'quotations',
+          label: 'Cotizaciones',
+          icon: FileText,
+          badge: null
+        },
+        {
+          id: 'sales',
           subView: 'orders',
-          label: 'Ventas & Cotizaciones',
+          label: 'Pedidos de Venta',
           icon: ShoppingCart,
           badge: null
         },

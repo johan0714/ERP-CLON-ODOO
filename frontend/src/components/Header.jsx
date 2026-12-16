@@ -62,6 +62,7 @@ export default function Header({
 
   const subViewNames = {
     main: 'Resumen Ejecutivo',
+    quotations: 'Cotizaciones',
     orders: 'Pedidos de Venta',
     pickings: 'Remisiones de Despacho',
     products: 'Catálogo de Lubricantes & Filtros',
