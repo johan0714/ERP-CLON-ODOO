@@ -327,6 +327,15 @@ class DianConfigIn(BaseModel):
     invoice_footer_note: Optional[str] = None
 
 
+class SmtpConfigIn(BaseModel):
+    smtp_host: Optional[str] = None
+    smtp_port: Optional[int] = 587
+    smtp_user: Optional[str] = None
+    smtp_password: Optional[str] = None
+    smtp_from_name: Optional[str] = None
+    smtp_use_tls: Optional[bool] = True
+
+
 class DianConfigOut(DianConfigIn):
     id: int
     cert_filename: Optional[str] = None
@@ -335,6 +344,7 @@ class DianConfigOut(DianConfigIn):
     cert_valid_until: Optional[str] = None
     has_certificate: bool = False
     has_logo: bool = False
+    has_smtp_password: bool = False
     updated_at: datetime
 
     class Config:

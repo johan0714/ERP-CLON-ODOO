@@ -28,6 +28,7 @@ from backend.app.schemas.schemas import (
     DianConfigOut,
     DianInvoiceStampOut,
     SendInvoiceEmailIn,
+    SmtpConfigIn,
 )
 from backend.app.services.dian_service import (
     calculate_dian_dv,
@@ -69,6 +70,12 @@ def _serialize_dian_config(config: DianConfig) -> DianConfigOut:
     out = DianConfigOut.model_validate(config)
     out.has_certificate = bool(config.cert_p12_base64)
     out.has_logo = bool(config.company_logo_base64)
+    out.has_smtp_password = bool(config.smtp_password)
+    # No exponer la contraseña SMTP en claro al navegador (evita además autocompletado de Chrome)
+    out.smtp_password = ""
+    # Limpiar autocompletado accidental de login ERP
+    if (out.smtp_user or "").strip().lower() in ("admin@empresa.com", "empleado@empresa.com"):
+        out.smtp_user = ""
     return out
 
 
@@ -127,18 +134,46 @@ def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get
     config.nd_prefix = (config_in.nd_prefix or "ND").strip().upper()
     config.nd_current = config_in.nd_current or 1
 
-    config.smtp_host = (config_in.smtp_host or "").strip() or None
-    config.smtp_port = config_in.smtp_port or 587
-    config.smtp_user = (config_in.smtp_user or "").strip() or None
-    if config_in.smtp_password is not None and config_in.smtp_password != "":
-        config.smtp_password = config_in.smtp_password
-    config.smtp_from_name = (config_in.smtp_from_name or "").strip() or None
-    config.smtp_use_tls = bool(config_in.smtp_use_tls)
+    smtp_user_clean = (config_in.smtp_user or "").strip()
+    if smtp_user_clean.lower() not in ("admin@empresa.com", "empleado@empresa.com"):
+        config.smtp_host = (config_in.smtp_host or "").strip() or config.smtp_host
+        config.smtp_port = config_in.smtp_port or config.smtp_port or 587
+        if smtp_user_clean:
+            config.smtp_user = smtp_user_clean
+        if config_in.smtp_password is not None and config_in.smtp_password.strip() != "":
+            config.smtp_password = config_in.smtp_password.replace(" ", "")
+        if config_in.smtp_from_name is not None:
+            config.smtp_from_name = config_in.smtp_from_name.strip() or None
+        config.smtp_use_tls = bool(config_in.smtp_use_tls)
     if config_in.default_tax_percent is not None:
         config.default_tax_percent = float(config_in.default_tax_percent)
     config.bank_info = (config_in.bank_info or "").strip() or None
     config.invoice_footer_note = (config_in.invoice_footer_note or "").strip() or None
 
+    config.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(config)
+    return _serialize_dian_config(config)
+
+
+@router.post("/dian/smtp", response_model=DianConfigOut)
+def update_smtp_configuration(smtp_in: SmtpConfigIn, db: Session = Depends(get_db)):
+    """Actualiza ÚNICAMENTE la configuración de correo SMTP sin tocar Empresa/NIT/Resolución."""
+    smtp_user = (smtp_in.smtp_user or "").strip()
+    if smtp_user.lower() in ("admin@empresa.com", "empleado@empresa.com"):
+        raise HTTPException(
+            status_code=400,
+            detail="El navegador autocompletó el usuario del ERP (admin@empresa.com). Escribe tu correo real de Gmail/Outlook.",
+        )
+
+    config = get_or_create_dian_config(db)
+    config.smtp_host = (smtp_in.smtp_host or "").strip() or None
+    config.smtp_port = smtp_in.smtp_port or 587
+    config.smtp_user = smtp_user or None
+    if smtp_in.smtp_password is not None and smtp_in.smtp_password.strip() != "":
+        config.smtp_password = smtp_in.smtp_password.replace(" ", "")
+    config.smtp_from_name = (smtp_in.smtp_from_name or "").strip() or None
+    config.smtp_use_tls = bool(smtp_in.smtp_use_tls)
     config.updated_at = datetime.utcnow()
     db.commit()
     db.refresh(config)

@@ -58,6 +58,21 @@ export default function DianConfigModal({
 
   // Monitor Set de Pruebas DIAN (8 Facturas + 1 NC + 1 ND)
   const [habProgress, setHabProgress] = useState(null);
+  const [showSmtpPass, setShowSmtpPass] = useState(false);
+
+  // Recargar siempre los datos frescos desde la BD al abrir el modal (evita sobrescribir cambios del otro usuario)
+  useEffect(() => {
+    if (!open) return;
+    api
+      .get('/invoicing/dian/config')
+      .then((res) => {
+        if (res.data) {
+          setDianConfig(res.data);
+          if (onSaved) onSaved(res.data);
+        }
+      })
+      .catch(console.error);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -100,10 +115,24 @@ export default function DianConfigModal({
     if (e) e.preventDefault();
     try {
       setSaving(true);
-      const res = await api.post('/invoicing/dian/config', dianConfig);
-      setDianConfig(res.data);
-      if (onSaved) onSaved(res.data);
-      alert('Configuración DIAN Software Propio guardada correctamente.');
+      if (activeTab === 'smtp') {
+        const res = await api.post('/invoicing/dian/smtp', {
+          smtp_host: dianConfig.smtp_host,
+          smtp_port: dianConfig.smtp_port,
+          smtp_user: dianConfig.smtp_user,
+          smtp_password: dianConfig.smtp_password,
+          smtp_from_name: dianConfig.smtp_from_name,
+          smtp_use_tls: dianConfig.smtp_use_tls,
+        });
+        setDianConfig(res.data);
+        if (onSaved) onSaved(res.data);
+        alert('Configuración de Correo SMTP guardada correctamente.');
+      } else {
+        const res = await api.post('/invoicing/dian/config', dianConfig);
+        setDianConfig(res.data);
+        if (onSaved) onSaved(res.data);
+        alert('Configuración DIAN Software Propio guardada correctamente.');
+      }
     } catch (err) {
       alert('Error guardando configuración: ' + (err.response?.data?.detail || err.message));
     } finally {
@@ -203,7 +232,18 @@ export default function DianConfigModal({
     try {
       setTestingSmtp(true);
       setSmtpResult(null);
-      await api.post('/invoicing/dian/config', dianConfig);
+      const saved = await api.post('/invoicing/dian/smtp', {
+        smtp_host: dianConfig.smtp_host,
+        smtp_port: dianConfig.smtp_port,
+        smtp_user: dianConfig.smtp_user,
+        smtp_password: dianConfig.smtp_password,
+        smtp_from_name: dianConfig.smtp_from_name,
+        smtp_use_tls: dianConfig.smtp_use_tls,
+      });
+      if (saved.data) {
+        setDianConfig(saved.data);
+        if (onSaved) onSaved(saved.data);
+      }
       const res = await api.post('/invoicing/dian/test-smtp');
       setSmtpResult(res.data);
     } catch (err) {
@@ -884,24 +924,39 @@ export default function DianConfigModal({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Correo Remitente (Usuario)</label>
                   <input
-                    type="email"
-                    name="smtp_user_field"
+                    type="text"
+                    inputMode="email"
+                    name="erp_smtp_sender_mailbox"
                     autoComplete="off"
+                    spellCheck={false}
                     value={dianConfig.smtp_user || ''}
                     onChange={(e) => setDianConfig({ ...dianConfig, smtp_user: e.target.value })}
-                    placeholder="facturacion@tudominio.com"
+                    placeholder="tucorreo@gmail.com"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white"
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-slate-700 mb-1">Contraseña de Aplicación</label>
+                  <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
+                    <span>Contraseña de Aplicación (16 letras)</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSmtpPass((v) => !v)}
+                      className="text-[10px] text-blue-600 hover:underline font-bold cursor-pointer"
+                    >
+                      {showSmtpPass ? 'Ocultar' : 'Mostrar'}
+                    </button>
+                  </label>
                   <input
-                    type="password"
-                    name="smtp_app_password_field"
-                    autoComplete="new-password"
+                    type={showSmtpPass ? 'text' : 'password'}
+                    name="erp_smtp_app_secret_key"
+                    autoComplete="one-time-code"
                     value={dianConfig.smtp_password || ''}
                     onChange={(e) => setDianConfig({ ...dianConfig, smtp_password: e.target.value })}
-                    placeholder="Clave de 16 letras (sin espacios)"
+                    placeholder={
+                      dianConfig.has_smtp_password
+                        ? 'Clave guardada (pega nueva solo para cambiar)'
+                        : 'Pega aquí las 16 letras de Google'
+                    }
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:bg-white"
                   />
                 </div>
