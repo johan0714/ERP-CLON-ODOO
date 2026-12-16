@@ -94,9 +94,9 @@ export default function Header({
     }
   };
 
-  const displayName = (currentUser?.role === 'admin' || currentUser?.email === 'admin@empresa.com' || currentUser?.name?.toLowerCase().includes('pedro') || currentUser?.name?.toLowerCase().includes('jeisson'))
-    ? 'Pedro Ramón Albarracín'
-    : (currentUser?.name || 'Usuario');
+  const isAdmin = currentUser?.role === 'admin' || currentUser?.email === 'admin@empresa.com';
+  const displayName = isAdmin ? 'Administrador' : 'Usuario';
+  const roleSubtitle = isAdmin ? 'Administración' : 'Operaciones';
 
   return (
     <>
@@ -222,8 +222,8 @@ export default function Header({
                 <span className="font-semibold text-slate-800 block truncate max-w-[190px]" title={displayName}>
                   {displayName}
                 </span>
-                <span className="text-[10px] text-slate-500 capitalize">
-                  {currentUser?.role === 'admin' ? 'Administrador' : 'Empleado'}
+                <span className="text-[10px] text-slate-500">
+                  {roleSubtitle}
                 </span>
               </div>
               <ChevronDown className="w-3 h-3 text-slate-400" />

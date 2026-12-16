@@ -12,24 +12,24 @@ def run_seed():
     # 0. Usuarios Santander (Bucaramanga y El Centro, Barrancabermeja)
     all_users = db.query(ResUser).all()
     for u in all_users:
-        if u.role == "admin" or u.email == "admin@empresa.com" or "pedro" in u.name.lower() or "albarracin" in u.name.lower() or "jeisson" in u.name.lower():
-            u.name = "Pedro Ramón Albarracín"
+        if u.role == "admin" or u.email == "admin@empresa.com":
+            u.name = "Administrador"
             u.email = "admin@empresa.com"
             u.role = "admin"
-            u.city = "Bucaramanga (Sede Principal)"
+            u.city = u.city or "Bucaramanga (Sede Principal)"
             u.avatar_color = "bg-blue-700"
         elif u.role == "employee" or u.email == "empleado@empresa.com":
-            u.name = "Santiago Galvis"
+            u.name = "Usuario"
             u.email = "empleado@empresa.com"
             u.role = "employee"
-            u.city = "El Centro, Barrancabermeja"
+            u.city = u.city or "El Centro, Barrancabermeja"
             u.avatar_color = "bg-emerald-600"
     db.commit()
 
     admin_u = db.query(ResUser).filter(ResUser.email == "admin@empresa.com").first()
     if not admin_u:
         admin_u = ResUser(
-            name="Pedro Ramón Albarracín",
+            name="Administrador",
             email="admin@empresa.com",
             hashed_password=hash_password("admin123"),
             role="admin",
@@ -41,7 +41,7 @@ def run_seed():
     emp_u = db.query(ResUser).filter(ResUser.email == "empleado@empresa.com").first()
     if not emp_u:
         emp_u = ResUser(
-            name="Santiago Galvis",
+            name="Usuario",
             email="empleado@empresa.com",
             hashed_password=hash_password("empleado123"),
             role="employee",
