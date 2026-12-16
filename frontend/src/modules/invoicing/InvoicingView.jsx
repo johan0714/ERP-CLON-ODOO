@@ -34,6 +34,7 @@ import {
   Info,
   Printer,
   PackagePlus,
+  ChevronDown,
 } from 'lucide-react';
 
 const MODE_BADGES = {
@@ -120,8 +121,9 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
     move_type: 'all',
   });
 
-  // Validador Fiscal Pre-DIAN
+  // Validador Fiscal Pre-DIAN y menú Imprimir
   const [preflight, setPreflight] = useState(null);
+  const [printMenuOpen, setPrintMenuOpen] = useState(false);
 
   // Payment modal state
   const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -576,26 +578,55 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                       </button>
                     )}
 
-                    <a
-                      href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/pdf`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5"
-                    >
-                      <FileText className="w-3.5 h-3.5 text-rose-600" />
-                      <span>Ver PDF</span>
-                    </a>
+                    {/* Selector de Impresión: 2 opciones claras (Factura PDF con QR vs Solo Tirilla de Pago) */}
+                    <div className="relative">
+                      <button
+                        type="button"
+                        onClick={() => setPrintMenuOpen((v) => !v)}
+                        className="bg-slate-800 hover:bg-slate-900 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5 cursor-pointer shadow-xs"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Imprimir</span>
+                        <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                      </button>
 
-                    <a
-                      href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/pos-ticket`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5"
-                      title="Imprimir en Tirilla Térmica POS 80mm con QR DIAN (Venta Mostrador)"
-                    >
-                      <Printer className="w-3.5 h-3.5 text-slate-700" />
-                      <span>Tirilla 80mm</span>
-                    </a>
+                      {printMenuOpen && (
+                        <>
+                          <div
+                            className="fixed inset-0 z-30"
+                            onClick={() => setPrintMenuOpen(false)}
+                          />
+                          <div className="absolute left-0 mt-1.5 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-40 space-y-1">
+                            <a
+                              href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/pdf`}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => setPrintMenuOpen(false)}
+                              className="flex items-start space-x-2.5 p-2.5 rounded-xl hover:bg-blue-50 transition"
+                            >
+                              <FileText className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                              <div>
+                                <div className="text-xs font-black text-slate-900">Factura PDF Normal (con QR)</div>
+                                <div className="text-[10px] text-slate-500">Formato carta completo con QR DIAN y CUFE</div>
+                              </div>
+                            </a>
+                            <a
+                              href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/payment-ticket`}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={() => setPrintMenuOpen(false)}
+                              className="flex items-start space-x-2.5 p-2.5 rounded-xl hover:bg-emerald-50 transition"
+                            >
+                              <Printer className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                              <div>
+                                <div className="text-xs font-black text-slate-900">Solo Tirilla de Pago (80mm)</div>
+                                <div className="text-[10px] text-slate-500">Tirilla térmica compacta de mostrador (sin QR/CUFE)</div>
+                              </div>
+                            </a>
+                          </div>
+                        </>
+                      )}
+                    </div>
 
                     <a
                       href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/zip`}
@@ -1333,16 +1364,16 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                                 target="_blank"
                                 rel="noreferrer"
                                 className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
-                                title="Ver Representación Gráfica PDF Carta"
+                                title="Imprimir Factura PDF Normal (con QR DIAN)"
                               >
                                 <FileText className="w-4 h-4" />
                               </a>
                               <a
-                                href={`${api.defaults.baseURL}/invoicing/${inv.id}/pos-ticket`}
+                                href={`${api.defaults.baseURL}/invoicing/${inv.id}/payment-ticket`}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition"
-                                title="Imprimir Tirilla Térmica POS 80mm"
+                                title="Imprimir Solo Tirilla de Pago (80mm)"
                               >
                                 <Printer className="w-4 h-4" />
                               </a>

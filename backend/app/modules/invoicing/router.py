@@ -48,6 +48,7 @@ from backend.app.services.invoice_pdf_service import (
     generate_customer_statement_pdf_bytes,
     generate_invoice_pdf_bytes,
     generate_payment_receipt_pdf_bytes,
+    generate_payment_slip_ticket_80mm,
     generate_pos_ticket_pdf_bytes,
     generate_qr_png_bytes,
 )
@@ -789,6 +790,24 @@ def get_invoice_pdf(invoice_id: int, db: Session = Depends(get_db)):
         content=pdf_bytes,
         media_type="application/pdf",
         headers={"Content-Disposition": f'inline; filename="Factura_{doc_num}.pdf"'},
+    )
+
+
+@router.get("/{invoice_id}/payment-ticket")
+def get_invoice_payment_ticket(invoice_id: int, db: Session = Depends(get_db)):
+    """Genera solo Tirilla de Pago compacta de 80mm (sin bloque CUFE/QR DIAN) para mostrador."""
+    inv = db.query(AccountMove).filter(AccountMove.id == invoice_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail="Documento no encontrado")
+
+    config = get_or_create_dian_config(db)
+    pdf_bytes = generate_payment_slip_ticket_80mm(config, inv)
+    doc_num = (inv.dian_stamp.dian_number if inv.dian_stamp and inv.dian_stamp.dian_number else inv.name).replace("/", "-")
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'inline; filename="Tirilla_Pago_{doc_num}.pdf"'},
     )
 
 

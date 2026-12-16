@@ -760,6 +760,136 @@ def generate_pos_ticket_pdf_bytes(
 
 
 # ==============================================================================
+# TIRILLA DE PAGO 80mm (COMPACTA DE MOSTRADOR — SIN QR NI BLOQUE CUFE)
+# ==============================================================================
+
+def generate_payment_slip_ticket_80mm(
+    config: DianConfig,
+    move: AccountMove,
+) -> bytes:
+    """
+    Genera una Tirilla de Pago compacta de 80mm para impresora térmica de mostrador:
+    Solo comprobante de pago / compra (sin QR ni CUFE DIAN) para ahorrar papel térmico.
+    """
+    ticket_width = 80 * mm
+    lines_count = max(1, len(move.invoice_lines or []))
+    has_logo = bool(config.company_logo_base64)
+    ticket_height = (128 + (lines_count * 13) + (18 if has_logo else 0)) * mm
+
+    buffer = io.BytesIO()
+    doc = SimpleDocTemplate(
+        buffer,
+        pagesize=(ticket_width, ticket_height),
+        leftMargin=4 * mm,
+        rightMargin=4 * mm,
+        topMargin=4 * mm,
+        bottomMargin=4 * mm,
+        title=f"Tirilla de Pago {move.dian_stamp.dian_number if move.dian_stamp else move.name}",
+    )
+
+    styles = getSampleStyleSheet()
+    s_center_bold = ParagraphStyle("tp_cb", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, leading=10.5, alignment=1, textColor=colors.black)
+    s_center = ParagraphStyle("tp_c", parent=styles["Normal"], fontName="Helvetica", fontSize=7, leading=9, alignment=1, textColor=colors.black)
+    s_left = ParagraphStyle("tp_l", parent=styles["Normal"], fontName="Helvetica", fontSize=7, leading=9, alignment=0, textColor=colors.black)
+    s_left_bold = ParagraphStyle("tp_lb", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=7.4, leading=9.4, alignment=0, textColor=colors.black)
+    s_right = ParagraphStyle("tp_r", parent=styles["Normal"], fontName="Helvetica", fontSize=7, leading=9, alignment=2, textColor=colors.black)
+    s_right_bold = ParagraphStyle("tp_rb", parent=styles["Normal"], fontName="Helvetica-Bold", fontSize=8.5, leading=10.5, alignment=2, textColor=colors.black)
+
+    stamp = move.dian_stamp
+    doc_number = stamp.dian_number if stamp and stamp.dian_number else move.name
+    nit_clean, dv_calc = clean_nit(config.company_nit)
+    dv = config.company_dv or dv_calc
+    dash = Paragraph("-" * 48, s_center)
+
+    story = []
+
+    logo = _build_logo_flowable(config, max_w_cm=3.0, max_h_cm=1.4)
+    if logo:
+        logo.hAlign = "CENTER"
+        story.append(logo)
+        story.append(Spacer(1, 1.5 * mm))
+
+    story.append(Paragraph((config.company_trade_name or config.company_name or "EMPRESA").upper(), s_center_bold))
+    story.append(Paragraph(f"NIT: {nit_clean}-{dv}", s_center))
+    if config.company_address:
+        story.append(Paragraph(f"{config.company_address} · {config.company_city_name or ''}", s_center))
+    if config.company_phone:
+        story.append(Paragraph(f"Tel: {config.company_phone}", s_center))
+
+    story.append(dash)
+    story.append(Paragraph("TIRILLA DE PAGO", ParagraphStyle("tp_hdr", parent=s_center_bold, fontSize=9.5, leading=11.5)))
+    story.append(Paragraph(f"Ref.: {doc_number}", s_center_bold))
+    issue_time = stamp.issue_time[:8] if stamp and stamp.issue_time else ""
+    story.append(Paragraph(f"Fecha: {move.invoice_date} {issue_time}".strip(), s_center))
+    story.append(dash)
+
+    partner = move.partner
+    story.append(Paragraph(f"<b>Cliente:</b> {partner.name if partner else 'Venta Mostrador'}", s_left))
+    if partner and partner.vat:
+        story.append(Paragraph(f"<b>NIT/CC:</b> {partner.vat}", s_left))
+    story.append(dash)
+
+    rows = [[
+        Paragraph("<b>PRODUCTO</b>", s_left),
+        Paragraph("<b>CANT</b>", s_right),
+        Paragraph("<b>VALOR</b>", s_right),
+    ]]
+    for line in move.invoice_lines:
+        desc = f"<b>{line.name}</b><br/>{line.uom_name or 'Und'} x {_fmt_cop(line.price_unit)}"
+        rows.append([
+            Paragraph(desc, s_left),
+            Paragraph(f"{float(line.quantity):g}", s_right),
+            Paragraph(_fmt_cop(line.price_total), s_right),
+        ])
+
+    tbl = Table(rows, colWidths=[43 * mm, 10 * mm, 19 * mm])
+    tbl.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.5, colors.black),
+    ]))
+    story.append(tbl)
+    story.append(dash)
+
+    total_amt = float(move.amount_total or 0.0)
+    residual = float(move.amount_residual or 0.0)
+    paid_amt = max(0.0, round(total_amt - residual, 2))
+    pay_means = PAYMENT_MEANS_LABELS.get(move.payment_means_code or "10", "Efectivo")
+    pay_status = "PAGADA" if move.payment_state == "paid" or residual <= 0.01 else ("ABONO PARCIAL" if paid_amt > 0 else "PENDIENTE DE PAGO")
+
+    tot_rows = [
+        [Paragraph("Subtotal:", s_left), Paragraph(_fmt_cop(move.amount_untaxed), s_right)],
+        [Paragraph("IVA:", s_left), Paragraph(_fmt_cop(move.amount_tax), s_right)],
+        [Paragraph("<b>TOTAL A PAGAR:</b>", ParagraphStyle("tpt", parent=s_left_bold, fontSize=8.8)), Paragraph(f"<b>{_fmt_cop(total_amt)}</b>", s_right_bold)],
+        [Paragraph("Valor Pagado:", s_left), Paragraph(_fmt_cop(paid_amt), s_right)],
+        [Paragraph("<b>Saldo Pendiente:</b>", s_left_bold), Paragraph(f"<b>{_fmt_cop(residual)}</b>", s_right)],
+    ]
+    tot_tbl = Table(tot_rows, colWidths=[42 * mm, 30 * mm])
+    tot_tbl.setStyle(TableStyle([
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 1),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+        ("LINEABOVE", (0, 2), (-1, 2), 0.7, colors.black),
+        ("LINEBELOW", (0, 2), (-1, 2), 0.4, colors.black),
+    ]))
+    story.append(tot_tbl)
+    story.append(dash)
+
+    story.append(Paragraph(f"<b>Estado:</b> {pay_status}", s_center_bold))
+    story.append(Paragraph(f"Medio de pago: {pay_means}", s_center))
+    story.append(Spacer(1, 2.5 * mm))
+    story.append(Paragraph("¡Gracias por su compra!", s_center_bold))
+    story.append(Paragraph("Comprobante interno de pago · Solicite factura PDF si requiere QR DIAN", ParagraphStyle("tpf", parent=s_center, fontSize=5.8, leading=7.2)))
+
+    doc.build(story)
+    return buffer.getvalue()
+
+
+# ==============================================================================
 # RECIBO DE CAJA / COMPROBANTE DE INGRESO PDF (ESTILO SIIGO)
 # ==============================================================================
 
