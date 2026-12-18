@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import api from '../../api/client';
 import { formatCOP } from '../../utils/format';
 import { COMMERCIAL_PRESENTATIONS } from '../inventory/InventoryView';
+import ProductSearchSelect from '../../components/ProductSearchSelect';
 import { X, Plus, Trash2, PackagePlus, Save, CheckCircle2 } from 'lucide-react';
 
 export default function PurchaseCreateModal({ open, onClose, onCreated }) {
@@ -238,18 +239,15 @@ export default function PurchaseCreateModal({ open, onClose, onCreated }) {
                     return (
                       <tr key={idx} className="align-top">
                         <td className="p-2 space-y-1">
-                          <select
+                          <ProductSearchSelect
+                            products={products}
                             value={line.product_id}
-                            onChange={(e) => handleProductChange(idx, e.target.value)}
-                            className="w-full px-2 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-semibold text-xs"
-                          >
-                            <option value="">-- Seleccionar producto --</option>
-                            {products.map((pr) => (
-                              <option key={pr.id} value={pr.id}>
-                                {pr.default_code ? `[${pr.default_code}] ` : ''}{pr.name} (Stock: {pr.qty_available})
-                              </option>
-                            ))}
-                          </select>
+                            onChange={(prodId) => handleProductChange(idx, prodId)}
+                            placeholder="Buscar producto inventario..."
+                            allowClear
+                            clearLabel="Sin vincular a inventario"
+                            priceMode="cost"
+                          />
                           <input
                             type="text"
                             value={line.name}

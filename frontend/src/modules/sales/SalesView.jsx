@@ -9,6 +9,7 @@ import DateFilterBar, {
   matchesDateFilter,
   getDateFilterLabel,
 } from '../../components/DateFilterBar';
+import ProductSearchSelect from '../../components/ProductSearchSelect';
 import {
   FileText,
   Truck,
@@ -517,17 +518,13 @@ export default function SalesView({
                           <tr key={idx} className="hover:bg-slate-50">
                             {/* Producto */}
                             <td className="py-2 px-3">
-                              <select
+                              <ProductSearchSelect
+                                products={products}
                                 value={line.product_id}
-                                onChange={(e) => handleLineProductChange(idx, e.target.value)}
-                                className="w-full py-1.5 px-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-1 focus:ring-blue-600 font-medium"
-                              >
-                                {products.map((p) => (
-                                  <option key={p.id} value={p.id}>
-                                    {p.name}
-                                  </option>
-                                ))}
-                              </select>
+                                onChange={(prodId) => handleLineProductChange(idx, prodId)}
+                                placeholder="Buscar producto o referencia..."
+                                priceMode="sale"
+                              />
                             </td>
 
                             {/* Cuadro para elegir Presentación al lado del nombre */}
