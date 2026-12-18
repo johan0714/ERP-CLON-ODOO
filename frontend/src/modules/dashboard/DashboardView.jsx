@@ -118,6 +118,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
   const [pendingPickings, setPendingPickings] = useState([]);
   const [purchases, setPurchases] = useState([]);
   const [rejectedDianCount, setRejectedDianCount] = useState(0);
+  const [salesInvoices, setSalesInvoices] = useState([]);
   const [inventoryStats, setInventoryStats] = useState({
     low: [],
     out: [],
@@ -177,6 +178,11 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
       if (invoicesRes.status === 'fulfilled' && Array.isArray(invoicesRes.value.data)) {
         const rejected = invoicesRes.value.data.filter((inv) => inv.dian_stamp?.status === 'rejected').length;
         setRejectedDianCount(rejected);
+        setSalesInvoices(
+          invoicesRes.value.data.filter((inv) =>
+            ['out_invoice', 'out_refund', 'out_debit'].includes(inv.move_type)
+          )
+        );
       }
 
       if (productsRes.status === 'fulfilled' && Array.isArray(productsRes.value.data)) {
@@ -356,7 +362,49 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
     []
   );
 
-  const recentDocs = salesDocs.slice(0, 6);
+  // Actividad reciente unificada: cotizaciones, pedidos y facturas (incluye ventas de mostrador sin pedido)
+  const recentDocs = useMemo(() => {
+    const orderDocs = salesDocs.map((o) => {
+      const isQuote = o.state === 'draft' || o.state === 'sent';
+      return {
+        key: `so-${o.id}`,
+        name: o.name,
+        partnerName: o.partner?.name,
+        date: o.date_order,
+        total: o.amount_total,
+        kind: isQuote ? 'quote' : 'order',
+        sortId: o.id,
+        onOpen: () => onNavigateApp('sales', isQuote ? 'quotations' : 'orders'),
+      };
+    });
+    const invoiceDocs = salesInvoices.map((inv) => ({
+      key: `inv-${inv.id}`,
+      name: inv.dian_stamp?.dian_number || inv.name,
+      partnerName: inv.partner?.name,
+      date: inv.invoice_date ? `${inv.invoice_date}T12:00:00` : inv.create_date,
+      total: inv.amount_total,
+      kind: inv.move_type === 'out_refund' ? 'credit' : inv.move_type === 'out_debit' ? 'debit' : 'invoice',
+      paid: inv.payment_state === 'paid',
+      sortId: inv.id,
+      onOpen: () => onNavigateApp('invoicing', 'invoices'),
+    }));
+    return [...orderDocs, ...invoiceDocs]
+      .sort((a, b) => {
+        const da = new Date(a.date || 0).getTime();
+        const db = new Date(b.date || 0).getTime();
+        if (db !== da) return db - da;
+        return (b.sortId || 0) - (a.sortId || 0);
+      })
+      .slice(0, 8);
+  }, [salesDocs, salesInvoices, onNavigateApp]);
+
+  const RECENT_KIND_META = {
+    quote: { label: 'Cotización', text: 'text-slate-600', dot: 'bg-slate-400' },
+    order: { label: 'Pedido confirmado', text: 'text-emerald-700', dot: 'bg-emerald-600' },
+    invoice: { label: 'Factura', text: 'text-blue-700', dot: 'bg-blue-600' },
+    credit: { label: 'Nota crédito', text: 'text-rose-700', dot: 'bg-rose-500' },
+    debit: { label: 'Nota débito', text: 'text-amber-700', dot: 'bg-amber-500' },
+  };
 
   const severityDot = {
     critical: 'bg-rose-600',
@@ -800,6 +848,13 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
             >
               Pedidos de venta
             </button>
+            <button
+              type="button"
+              onClick={() => onNavigateApp('invoicing', 'invoices')}
+              className="font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+            >
+              Facturas
+            </button>
           </div>
         </div>
 
@@ -824,41 +879,38 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
               ) : recentDocs.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-6 text-center text-slate-400">
-                    No hay cotizaciones ni pedidos registrados todavía.
+                    No hay cotizaciones, pedidos ni facturas registrados todavía.
                   </td>
                 </tr>
               ) : (
                 recentDocs.map((doc) => {
-                  const isQuote = doc.state === 'draft' || doc.state === 'sent';
+                  const meta = RECENT_KIND_META[doc.kind] || RECENT_KIND_META.order;
                   return (
                     <tr
-                      key={doc.id}
-                      onClick={() => onNavigateApp('sales', isQuote ? 'quotations' : 'orders')}
+                      key={doc.key}
+                      onClick={doc.onOpen}
                       className="hover:bg-slate-50 cursor-pointer transition-colors"
                     >
                       <td className="py-2.5 px-4 font-mono font-semibold text-blue-700">{doc.name}</td>
                       <td className="py-2.5 px-4 font-medium text-slate-800 truncate max-w-[240px]">
-                        {doc.partner?.name || 'Consumidor Final'}
+                        {doc.partnerName || 'Consumidor Final'}
                       </td>
                       <td className="py-2.5 px-4 text-slate-500 tabular-nums">
-                        {new Date(doc.date_order).toLocaleDateString('es-CO')}
+                        {doc.date ? new Date(doc.date).toLocaleDateString('es-CO') : '-'}
                       </td>
                       <td className="py-2.5 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
-                            isQuote ? 'text-slate-600' : 'text-emerald-700'
-                          }`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isQuote ? 'bg-slate-400' : 'bg-emerald-600'
-                            }`}
-                          />
-                          {isQuote ? 'Cotización' : 'Pedido confirmado'}
+                        <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${meta.text}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${meta.dot}`} />
+                          {meta.label}
+                          {doc.kind === 'invoice' && (
+                            <span className="text-slate-400 font-normal">
+                              · {doc.paid ? 'Pagada' : 'Pendiente'}
+                            </span>
+                          )}
                         </span>
                       </td>
                       <td className="py-2.5 px-4 text-right font-semibold text-slate-900 tabular-nums">
-                        {formatCOP(doc.amount_total)}
+                        {formatCOP(doc.total)}
                       </td>
                     </tr>
                   );
