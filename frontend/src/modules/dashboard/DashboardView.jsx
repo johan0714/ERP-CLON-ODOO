@@ -299,7 +299,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
         title: `${inventoryStats.out.length} referencia${inventoryStats.out.length === 1 ? '' : 's'} agotada${inventoryStats.out.length === 1 ? '' : 's'} (stock 0)`,
         detail: `${sample}${inventoryStats.out.length > 2 ? ` y ${inventoryStats.out.length - 2} más` : ''}`,
         actionLabel: 'Revisar inventario',
-        onClick: () => onNavigateApp('inventory', 'products'),
+        onClick: () => onNavigateApp('inventory', 'products', { stockFilter: 'out_of_stock' }),
       });
     }
     if (inventoryStats.low.length > 0) {
@@ -312,7 +312,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
           .map((p) => `${p.name} (${p.qty_available})`)
           .join(' · '),
         actionLabel: 'Reponer stock',
-        onClick: () => onNavigateApp('inventory', 'products'),
+        onClick: () => onNavigateApp('inventory', 'products', { stockFilter: 'low_stock' }),
       });
     }
 

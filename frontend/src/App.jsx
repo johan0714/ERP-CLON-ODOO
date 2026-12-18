@@ -54,6 +54,7 @@ export default function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(null);
+  const [inventoryStockFilter, setInventoryStockFilter] = useState('all');
 
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
@@ -72,9 +73,12 @@ export default function App() {
     localStorage.setItem('erp_user', JSON.stringify(updatedUser));
   };
 
-  const handleSelectApp = (appId, subView = null) => {
+  const handleSelectApp = (appId, subView = null, options = {}) => {
     setActiveApp(appId);
     setMobileMenuOpen(false); // Auto close mobile drawer on navigation
+    if (appId === 'inventory') {
+      setInventoryStockFilter(options?.stockFilter || 'all');
+    }
     if (subView) {
       setActiveSubView(subView);
     } else {
@@ -160,6 +164,7 @@ export default function App() {
           {activeApp === 'inventory' && (
             <InventoryView
               subView={activeSubView}
+              initialStockFilter={inventoryStockFilter}
               currentUser={currentUser}
               onHome={() => handleSelectApp('dashboard', 'main')}
             />

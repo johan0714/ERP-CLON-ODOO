@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
@@ -40,8 +40,9 @@ export const COMMERCIAL_PRESENTATIONS = [
   { value: 'Servicio', label: '🔧 Servicio' },
 ];
 
-export default function InventoryView({ subView = 'products', onHome }) {
+export default function InventoryView({ subView = 'products', initialStockFilter = 'all', onHome }) {
   const [currentTab, setCurrentTab] = useState(subView === 'pickings' ? 'pickings' : 'products');
+  const [stockFilter, setStockFilter] = useState(initialStockFilter || 'all'); // all | out_of_stock | low_stock | in_stock
   const [products, setProducts] = useState([]);
   const [pickings, setPickings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +73,10 @@ export default function InventoryView({ subView = 'products', onHome }) {
   useEffect(() => {
     setCurrentTab(subView === 'pickings' ? 'pickings' : 'products');
   }, [subView]);
+
+  useEffect(() => {
+    setStockFilter(initialStockFilter || 'all');
+  }, [initialStockFilter]);
 
   useEffect(() => {
     if (currentTab === 'products') {
@@ -237,6 +242,27 @@ export default function InventoryView({ subView = 'products', onHome }) {
     }
   };
 
+  const stockCounts = useMemo(() => {
+    const physical = products.filter((p) => p.type === 'product');
+    const out = physical.filter((p) => (p.qty_available || 0) <= 0).length;
+    const low = physical.filter((p) => (p.qty_available || 0) > 0 && (p.qty_available || 0) <= 5).length;
+    const available = physical.filter((p) => (p.qty_available || 0) > 5).length;
+    return { all: products.length, out, low, available };
+  }, [products]);
+
+  const filteredProducts = useMemo(() => {
+    if (stockFilter === 'out_of_stock') {
+      return products.filter((p) => p.type === 'product' && (p.qty_available || 0) <= 0);
+    }
+    if (stockFilter === 'low_stock') {
+      return products.filter((p) => p.type === 'product' && (p.qty_available || 0) > 0 && (p.qty_available || 0) <= 5);
+    }
+    if (stockFilter === 'in_stock') {
+      return products.filter((p) => p.type === 'product' && (p.qty_available || 0) > 5);
+    }
+    return products;
+  }, [products, stockFilter]);
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
       <ControlPanel
@@ -291,9 +317,58 @@ export default function InventoryView({ subView = 'products', onHome }) {
           <div className="text-center py-12 text-slate-400">Cargando catálogo e inventario...</div>
         ) : currentTab === 'products' ? (
           /* VISTA PRODUCTOS */
-          viewMode === 'kanban' ? (
+          <div className="space-y-4">
+            {/* Barra de Filtros de Stock */}
+            <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-slate-500 font-semibold pr-1">Stock:</span>
+                {[
+                  { id: 'all', label: 'Todos', count: stockCounts.all, activeCls: 'bg-slate-900 text-white' },
+                  { id: 'out_of_stock', label: 'Agotados (stock 0)', count: stockCounts.out, activeCls: 'bg-rose-600 text-white' },
+                  { id: 'low_stock', label: 'Stock bajo (≤ 5)', count: stockCounts.low, activeCls: 'bg-amber-600 text-white' },
+                  { id: 'in_stock', label: 'Disponible (> 5)', count: stockCounts.available, activeCls: 'bg-emerald-600 text-white' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStockFilter(opt.id)}
+                    className={`inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
+                      stockFilter === opt.id
+                        ? `${opt.activeCls} shadow-2xs`
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200/80'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                        stockFilter === opt.id ? 'bg-white/20 text-white' : 'bg-white text-slate-600'
+                      }`}
+                    >
+                      {opt.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {stockFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setStockFilter('all')}
+                  className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Ver todo el inventario</span>
+                </button>
+              )}
+            </div>
+
+            {filteredProducts.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 py-12 px-4 text-center text-sm text-slate-500">
+                No hay referencias que coincidan con el filtro seleccionado.
+              </div>
+            ) : viewMode === 'kanban' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-              {products.map((p) => {
+              {filteredProducts.map((p) => {
                 const isOutOfStock = p.qty_available <= 0;
                 const isLowStock = p.qty_available > 0 && p.qty_available <= 5;
                 const badge = getPresentationBadge(p.uom_name);
@@ -407,7 +482,7 @@ export default function InventoryView({ subView = 'products', onHome }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {products.map((p) => {
+                  {filteredProducts.map((p) => {
                     const badge = getPresentationBadge(p.uom_name);
                     return (
                       <tr key={p.id} className="hover:bg-slate-50 transition-colors">
@@ -478,7 +553,8 @@ export default function InventoryView({ subView = 'products', onHome }) {
                 </tbody>
               </table>
             </div>
-          )
+            )}
+          </div>
         ) : (
           /* VISTA REMISIONES / PICKINGS */
           <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
