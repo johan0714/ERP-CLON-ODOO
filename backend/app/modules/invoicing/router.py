@@ -407,6 +407,56 @@ def _apply_purchase_stock_entry(db: Session, move: AccountMove, update_cost: boo
         ))
 
 
+def _apply_direct_sale_stock_exit(db: Session, move: AccountMove):
+    """Al publicar una factura de venta directa (sin pedido previo), descuenta stock y crea Remisión de Salida."""
+    if move.move_type != "out_invoice" or move.sale_order_id:
+        return
+    # Evitar duplicar salida si ya existe remisión para esta factura
+    existing_pick = (
+        db.query(StockPicking)
+        .filter(StockPicking.origin == move.name, StockPicking.picking_type == "outgoing")
+        .first()
+    )
+    if existing_pick:
+        return
+
+    storable_lines = []
+    for line in move.invoice_lines:
+        if line.product_id and float(line.quantity or 0.0) > 0:
+            prod = db.query(ProductProduct).filter(ProductProduct.id == line.product_id).first()
+            if prod and prod.type == "product":
+                storable_lines.append((line, prod))
+
+    if not storable_lines:
+        return
+
+    pick_name = IrSequence.get_next(db, "stock.picking.out")
+    picking = StockPicking(
+        name=pick_name,
+        partner_id=move.partner_id,
+        picking_type="outgoing",
+        origin=move.name,
+        state="done",
+        date_done=datetime.utcnow(),
+        note=f"Salida automática por factura directa {move.name}",
+    )
+    db.add(picking)
+    db.flush()
+
+    for line, prod in storable_lines:
+        qty = float(line.quantity or 0.0)
+        prod.qty_available = max(0.0, round(float(prod.qty_available or 0.0) - qty, 4))
+        db.add(StockMove(
+            picking_id=picking.id,
+            product_id=prod.id,
+            name=line.name,
+            uom_name=line.uom_name or prod.uom_name or "Unidades",
+            product_uom_qty=qty,
+            quantity_done=qty,
+            state="done",
+        ))
+
+
 # ==============================================================================
 # CREACIÓN, LISTADO Y GESTIÓN DE FACTURAS, NOTAS CRÉDITO Y NOTAS DÉBITO
 # ==============================================================================
@@ -520,6 +570,8 @@ def create_direct_invoice(inv_in: AccountMoveCreate, db: Session = Depends(get_d
     db.flush()
     if move.move_type == "in_invoice" and move.state == "posted":
         _apply_purchase_stock_entry(db, move, update_cost=inv_in.update_product_cost)
+    elif move.move_type == "out_invoice" and not move.sale_order_id and move.state == "posted":
+        _apply_direct_sale_stock_exit(db, move)
 
     db.commit()
     db.refresh(move)
@@ -656,6 +708,8 @@ def post_invoice(invoice_id: int, db: Session = Depends(get_db)):
 
     if inv.move_type == "in_invoice":
         _apply_purchase_stock_entry(db, inv, update_cost=True)
+    elif inv.move_type == "out_invoice" and not inv.sale_order_id:
+        _apply_direct_sale_stock_exit(db, inv)
 
     db.commit()
     db.refresh(inv)
@@ -925,6 +979,18 @@ def delete_invoice(invoice_id: int, db: Session = Depends(get_db)):
                     prod = db.query(ProductProduct).filter(ProductProduct.id == mv.product_id).first()
                     if prod:
                         prod.qty_available = max(0.0, round(float(prod.qty_available or 0.0) - float(mv.quantity_done), 4))
+                db.delete(mv)
+            db.delete(pk)
+
+    # Si es factura de venta directa (sin pedido previo), revertir la salida de inventario asociada
+    if inv.move_type == "out_invoice" and not inv.sale_order_id:
+        out_pickings = db.query(StockPicking).filter(StockPicking.origin == inv.name, StockPicking.picking_type == "outgoing").all()
+        for pk in out_pickings:
+            for mv in pk.move_lines:
+                if mv.state == "done" and mv.quantity_done > 0:
+                    prod = db.query(ProductProduct).filter(ProductProduct.id == mv.product_id).first()
+                    if prod:
+                        prod.qty_available = round(float(prod.qty_available or 0.0) + float(mv.quantity_done), 4)
                 db.delete(mv)
             db.delete(pk)
 
