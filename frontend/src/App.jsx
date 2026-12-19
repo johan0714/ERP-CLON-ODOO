@@ -55,6 +55,81 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(null);
   const [inventoryStockFilter, setInventoryStockFilter] = useState('all');
+  const [sidebarStats, setSidebarStats] = useState({
+    dianPendingCount: 0,
+    overdueCount: 0,
+    operationMode: 'simulation',
+  });
+
+  const refreshSidebarStats = async () => {
+    try {
+      const [invRes, cfgRes] = await Promise.allSettled([
+        api.get('/invoicing/', { params: { move_type: 'all' } }),
+        api.get('/invoicing/dian/config'),
+      ]);
+
+      let dianPendingCount = 0;
+      let overdueCount = 0;
+      if (invRes.status === 'fulfilled' && Array.isArray(invRes.value.data)) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        invRes.value.data.forEach((inv) => {
+          const isAccepted = inv.dian_stamp?.status === 'accepted';
+          if (!isAccepted) {
+            dianPendingCount += 1;
+          }
+          if (
+            inv.move_type !== 'out_refund' &&
+            inv.state === 'posted' &&
+            inv.payment_state !== 'paid' &&
+            Number(inv.amount_residual || 0) > 0.01
+          ) {
+            const dueStr = inv.invoice_date_due || inv.invoice_date;
+            if (dueStr) {
+              const due = new Date(`${dueStr}T00:00:00`);
+              if (due < today) overdueCount += 1;
+            }
+          }
+        });
+      }
+
+      const operationMode =
+        cfgRes.status === 'fulfilled' && cfgRes.value.data?.operation_mode
+          ? cfgRes.value.data.operation_mode
+          : 'simulation';
+
+      setSidebarStats({ dianPendingCount, overdueCount, operationMode });
+    } catch {
+      // Silently ignore background badge refresh errors
+    }
+  };
+
+  useEffect(() => {
+    if (!currentUser) return;
+    refreshSidebarStats();
+    const onSynced = () => refreshSidebarStats();
+    window.addEventListener('erp:synced', onSynced);
+    window.addEventListener('erp:invoices-updated', onSynced);
+    return () => {
+      window.removeEventListener('erp:synced', onSynced);
+      window.removeEventListener('erp:invoices-updated', onSynced);
+    };
+  }, [currentUser]);
+
+  const handleChangeCity = async (selectedCity) => {
+    try {
+      const res = await api.put('/auth/me/city', { city: selectedCity });
+      if (res.data && res.data.user) {
+        const u = res.data.user;
+        u.name = u.role === 'admin' || u.email === 'admin@empresa.com' ? 'Administrador' : 'Usuario';
+        handleUpdateUser(u);
+      } else {
+        handleUpdateUser({ ...currentUser, city: selectedCity });
+      }
+    } catch {
+      handleUpdateUser({ ...currentUser, city: selectedCity });
+    }
+  };
 
   const handleLoginSuccess = (user) => {
     setCurrentUser(user);
@@ -123,6 +198,8 @@ export default function App() {
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         currentUser={currentUser}
+        onChangeCity={handleChangeCity}
+        sidebarStats={sidebarStats}
       />
 
       {/* Main Workspace Frame */}

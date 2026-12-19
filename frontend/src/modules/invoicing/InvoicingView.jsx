@@ -61,15 +61,15 @@ const MODE_BADGES = {
 function getDocMeta(moveType) {
   if (moveType === 'out_refund') {
     return {
-      short: 'Nota Crédito',
+      short: 'Nota crédito',
       full: 'Nota Crédito Electrónica (91)',
-      badge: 'bg-rose-50 text-rose-700 border-rose-200',
+      badge: 'bg-purple-50 text-purple-700 border-purple-200',
       codeLabel: 'CUDE',
     };
   }
   if (moveType === 'out_debit') {
     return {
-      short: 'Nota Débito',
+      short: 'Nota débito',
       full: 'Nota Débito Electrónica (92)',
       badge: 'bg-amber-50 text-amber-800 border-amber-200',
       codeLabel: 'CUDE',
@@ -91,6 +91,123 @@ function getDocMeta(moveType) {
   };
 }
 
+function MiniSparkline({ data = [], color = '#2563eb', id = 'sp' }) {
+  const values = data.length >= 2 ? data : [0, 0, ...(data || [])];
+  const width = 92;
+  const height = 28;
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const range = Math.max(max - min, 1);
+  const pts = values.map((v, i) => {
+    const x = (i / Math.max(values.length - 1, 1)) * width;
+    const y = height - 4 - ((v - min) / range) * (height - 8);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  const linePath = `M ${pts.join(' L ')}`;
+  const areaPath = `${linePath} L ${width},${height} L 0,${height} Z`;
+  const gradId = `spark-${id}`;
+
+  return (
+    <svg
+      viewBox={`0 0 ${width} ${height}`}
+      className="w-[92px] h-[28px] shrink-0 overflow-visible"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity="0.22" />
+          <stop offset="100%" stopColor={color} stopOpacity="0.0" />
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill={`url(#${gradId})`} />
+      <path
+        d={linePath}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function EmptyInvoicesIllustration() {
+  return (
+    <svg viewBox="0 0 120 88" className="w-28 h-20 mx-auto" fill="none" aria-hidden="true">
+      <rect x="22" y="14" width="60" height="62" rx="8" fill="#F1F5F9" stroke="#CBD5E1" strokeWidth="1.5" />
+      <rect x="34" y="8" width="60" height="66" rx="8" fill="#FFFFFF" stroke="#CBD5E1" strokeWidth="1.5" />
+      <rect x="44" y="20" width="24" height="6" rx="3" fill="#DBEAFE" />
+      <rect x="44" y="32" width="40" height="4" rx="2" fill="#E2E8F0" />
+      <rect x="44" y="41" width="32" height="4" rx="2" fill="#E2E8F0" />
+      <rect x="44" y="50" width="36" height="4" rx="2" fill="#E2E8F0" />
+      <circle cx="88" cy="60" r="14" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.5" />
+      <path d="M82.5 60L86.2 63.7L93.8 56.1" stroke="#059669" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function buildSparkSeries(items, valueFn) {
+  const buckets = new Map();
+  items.forEach((inv) => {
+    const key = (inv.invoice_date || '').slice(0, 7) || 's/f';
+    buckets.set(key, (buckets.get(key) || 0) + valueFn(inv));
+  });
+  const sorted = Array.from(buckets.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const vals = sorted.slice(-6).map(([, v]) => v);
+  if (vals.length === 0) return [0, 0, 0];
+  if (vals.length === 1) return [0, vals[0]];
+  return vals;
+}
+
+function getPaymentProgress(inv) {
+  if (inv.move_type === 'out_refund') {
+    return { percent: 100, label: 'Aplicada', barCls: 'bg-purple-500', textCls: 'text-purple-700' };
+  }
+  const total = Number(inv.amount_total || 0);
+  const residual = Number(inv.amount_residual ?? total);
+  const paid = Math.max(0, total - residual);
+  const percent = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 0;
+
+  if (inv.payment_state === 'paid' || percent >= 100) {
+    return { percent: 100, label: 'Pagada', barCls: 'bg-emerald-500', textCls: 'text-emerald-700' };
+  }
+  if (inv.payment_state === 'partial' || percent > 0) {
+    return { percent, label: `Parcial (${percent}%)`, barCls: 'bg-amber-500', textCls: 'text-amber-800' };
+  }
+  return { percent: 0, label: 'Sin pagar', barCls: 'bg-rose-500', textCls: 'text-rose-700' };
+}
+
+function getDianStatusBadge(inv) {
+  const st = inv.dian_stamp?.status;
+  if (st === 'accepted') {
+    const env = inv.dian_stamp?.environment;
+    const tooltip =
+      env === 'produccion'
+        ? 'Aceptada en Producción DIAN'
+        : env === 'habilitacion'
+        ? 'Aceptada en Habilitación DIAN'
+        : 'Aceptada en Simulación Local';
+    return {
+      label: 'Aceptada ✓',
+      cls: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      tooltip,
+    };
+  }
+  if (st === 'rejected') {
+    return {
+      label: 'Rechazada ✕',
+      cls: 'bg-rose-50 text-rose-700 border-rose-200',
+      tooltip: inv.dian_stamp?.dian_status_message || 'Rechazada por la DIAN',
+    };
+  }
+  return {
+    label: 'Pendiente ○',
+    cls: 'bg-orange-50 text-orange-800 border-orange-200',
+    tooltip: inv.state === 'posted' ? 'Lista para enviar a la DIAN' : 'En borrador — pendiente de emitir',
+  };
+}
+
 function getDaysOverdue(inv) {
   if (!inv || inv.state !== 'posted' || inv.payment_state === 'paid' || inv.move_type === 'out_refund') return 0;
   const dueStr = inv.invoice_date_due || inv.invoice_date;
@@ -109,8 +226,12 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all'); // all, out_invoice, out_refund, out_debit
+  const [statusChipFilter, setStatusChipFilter] = useState('all'); // all | emitted | receivable | overdue | rejected
   const [dateFilter, setDateFilter] = useState(DEFAULT_DATE_FILTER);
   const [selectedInvoice, setSelectedInvoice] = useState(null);
+  const [copiedRowId, setCopiedRowId] = useState(null);
+  const [emailTargetInvoice, setEmailTargetInvoice] = useState(null);
+  const [noteOriginInvoice, setNoteOriginInvoice] = useState(null);
 
   // Modales
   const [dianModalOpen, setDianModalOpen] = useState(false);
@@ -210,6 +331,9 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
       if (!silent) setLoading(true);
       const res = await api.get('/invoicing/', { params: { move_type: 'all' } });
       setInvoices(res.data || []);
+      if (!silent) {
+        window.dispatchEvent(new Event('erp:invoices-updated'));
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -377,24 +501,46 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
     }
   };
 
-  const handleOpenEmailModal = () => {
-    if (!selectedInvoice) return;
+  const handleCopyRowCufe = (e, inv) => {
+    e.stopPropagation();
+    const cufe = inv.dian_stamp?.cufe;
+    if (!cufe) return;
+    navigator.clipboard.writeText(cufe);
+    setCopiedRowId(inv.id);
+    setTimeout(() => setCopiedRowId(null), 1800);
+  };
+
+  const handleOpenEmailModal = (targetInv = null) => {
+    const inv = targetInv || selectedInvoice;
+    if (!inv) return;
+    setEmailTargetInvoice(inv);
     setEmailForm({
-      recipient_email: selectedInvoice.partner?.email || '',
+      recipient_email: inv.partner?.email || '',
       custom_message: '',
     });
     setEmailModalOpen(true);
   };
 
+  const handleOpenNoteModal = (targetInv = null) => {
+    const inv = targetInv || selectedInvoice;
+    if (!inv) return;
+    setNoteOriginInvoice(inv);
+    setNoteModalOpen(true);
+  };
+
   const handleSendEmail = async (e) => {
     e.preventDefault();
-    if (!selectedInvoice) return;
+    const target = emailTargetInvoice || selectedInvoice;
+    if (!target) return;
     try {
       setSendingEmail(true);
-      const res = await api.post(`/invoicing/${selectedInvoice.id}/send-email`, emailForm);
+      const res = await api.post(`/invoicing/${target.id}/send-email`, emailForm);
       setEmailModalOpen(false);
-      const updated = await api.get(`/invoicing/${selectedInvoice.id}`);
-      setSelectedInvoice(updated.data);
+      setEmailTargetInvoice(null);
+      if (selectedInvoice && selectedInvoice.id === target.id) {
+        const updated = await api.get(`/invoicing/${target.id}`);
+        setSelectedInvoice(updated.data);
+      }
       alert(res.data?.message || 'Factura enviada por correo exitosamente.');
     } catch (err) {
       alert('Error enviando correo: ' + (err.response?.data?.detail || err.message));
@@ -407,34 +553,83 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
     return invoices.filter((inv) => matchesDateFilter(inv.invoice_date, dateFilter));
   }, [invoices, dateFilter]);
 
+  const chipCounts = useMemo(() => {
+    const emitted = invoicesByDate.filter((i) => i.dian_stamp?.status === 'accepted').length;
+    const receivable = invoicesByDate.filter(
+      (i) => i.move_type !== 'out_refund' && i.state === 'posted' && i.payment_state !== 'paid' && Number(i.amount_residual || 0) > 0.01
+    ).length;
+    const overdue = invoicesByDate.filter((i) => getDaysOverdue(i) > 0).length;
+    const rejected = invoicesByDate.filter((i) => i.dian_stamp?.status === 'rejected').length;
+    return {
+      all: invoicesByDate.length,
+      emitted,
+      receivable,
+      overdue,
+      rejected,
+    };
+  }, [invoicesByDate]);
+
   const filteredInvoices = useMemo(() => {
     return invoicesByDate.filter((inv) => {
       if (typeFilter !== 'all' && inv.move_type !== typeFilter) return false;
+      if (statusChipFilter === 'emitted' && inv.dian_stamp?.status !== 'accepted') return false;
+      if (
+        statusChipFilter === 'receivable' &&
+        !(
+          inv.move_type !== 'out_refund' &&
+          inv.state === 'posted' &&
+          inv.payment_state !== 'paid' &&
+          Number(inv.amount_residual || 0) > 0.01
+        )
+      ) {
+        return false;
+      }
+      if (statusChipFilter === 'overdue' && getDaysOverdue(inv) <= 0) return false;
+      if (statusChipFilter === 'rejected' && inv.dian_stamp?.status !== 'rejected') return false;
+
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
         const match =
           inv.name?.toLowerCase().includes(q) ||
           inv.dian_stamp?.dian_number?.toLowerCase().includes(q) ||
+          inv.dian_stamp?.cufe?.toLowerCase().includes(q) ||
           inv.partner?.name?.toLowerCase().includes(q) ||
           inv.partner?.vat?.toLowerCase().includes(q);
         if (!match) return false;
       }
       return true;
     });
-  }, [invoicesByDate, typeFilter, searchTerm]);
+  }, [invoicesByDate, typeFilter, statusChipFilter, searchTerm]);
 
   const kpis = useMemo(() => {
     const onlySales = invoicesByDate.filter((i) => i.move_type === 'out_invoice');
-    const totalBilled = onlySales.reduce((acc, i) => acc + (i.amount_total || 0), 0);
-    const totalTax = onlySales.reduce((acc, i) => acc + (i.amount_tax || 0), 0);
-    const totalPending = onlySales
-      .filter((i) => i.state === 'posted' && i.payment_state !== 'paid')
-      .reduce((acc, i) => acc + (i.amount_residual || 0), 0);
-    const dianAccepted = invoicesByDate.filter((i) => i.dian_stamp?.status === 'accepted').length;
-    const notesCount = invoicesByDate.filter(
-      (i) => i.move_type === 'out_refund' || i.move_type === 'out_debit'
-    ).length;
-    return { totalBilled, totalTax, totalPending, dianAccepted, notesCount, salesCount: onlySales.length };
+    const totalBilled = onlySales.reduce((acc, i) => acc + Number(i.amount_total || 0), 0);
+    const totalTax = onlySales.reduce((acc, i) => acc + Number(i.amount_tax || 0), 0);
+    const receivableDocs = invoicesByDate.filter(
+      (i) => i.move_type !== 'out_refund' && i.state === 'posted' && i.payment_state !== 'paid' && Number(i.amount_residual || 0) > 0.01
+    );
+    const totalPending = receivableDocs.reduce((acc, i) => acc + Number(i.amount_residual || 0), 0);
+    const overdueDocs = receivableDocs.filter((i) => getDaysOverdue(i) > 0);
+    const totalOverdue = overdueDocs.reduce((acc, i) => acc + Number(i.amount_residual || 0), 0);
+    const pendingDianDocs = invoicesByDate.filter((i) => i.dian_stamp?.status !== 'accepted');
+    const pendingDianCount = pendingDianDocs.length;
+    const rejectedDianCount = invoicesByDate.filter((i) => i.dian_stamp?.status === 'rejected').length;
+
+    return {
+      totalBilled,
+      totalTax,
+      totalPending,
+      receivableCount: receivableDocs.length,
+      totalOverdue,
+      overdueCount: overdueDocs.length,
+      pendingDianCount,
+      rejectedDianCount,
+      salesCount: onlySales.length,
+      sparkBilled: buildSparkSeries(onlySales, (i) => Number(i.amount_total || 0)),
+      sparkPending: buildSparkSeries(receivableDocs, (i) => Number(i.amount_residual || 0)),
+      sparkOverdue: buildSparkSeries(overdueDocs, (i) => Number(i.amount_residual || 0)),
+      sparkDian: buildSparkSeries(pendingDianDocs, () => 1),
+    };
   }, [invoicesByDate]);
 
   const handleOpenExportForCurrentFilter = () => {
@@ -1245,224 +1440,579 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
               }
             />
 
-            {/* Tarjetas KPI de Facturación */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">
-                  Total Facturado {dateFilter.mode !== 'all' ? `· ${getDateFilterLabel(dateFilter)}` : ''}
-                </span>
-                <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(kpis.totalBilled)}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                  {kpis.salesCount} {kpis.salesCount === 1 ? 'factura' : 'facturas'} · IVA {formatCOP(kpis.totalTax)}
+            {/* 1. Fila de 4 Tarjetas KPI con jerarquía clara y sparklines SVG */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {/* Total facturado del período */}
+              <div className="erp-card p-4 flex flex-col justify-between gap-2 hover:border-blue-300 transition">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                    Total facturado {dateFilter.mode !== 'all' ? '· Período' : ''}
+                  </span>
+                  <MiniSparkline data={kpis.sparkBilled} color="#2563eb" id="billed" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-slate-900 tabular-nums tracking-tight">
+                    {loading ? <span className="inline-block w-28 h-7 rounded erp-skeleton" /> : formatCOP(kpis.totalBilled)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                    {kpis.salesCount} {kpis.salesCount === 1 ? 'factura' : 'facturas'} · IVA {formatCOP(kpis.totalTax)}
+                  </div>
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">Cartera por Cobrar</span>
-                <div className="text-xl font-black text-rose-600 mt-1 tabular-nums">{formatCOP(kpis.totalPending)}</div>
-              </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">Validados DIAN</span>
-                <div className="text-xl font-black text-emerald-700 mt-1 flex items-center space-x-1.5 tabular-nums">
-                  <CheckCircle2 className="w-5 h-5" />
-                  <span>{kpis.dianAccepted}</span>
+
+              {/* Por cobrar */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setStatusChipFilter(statusChipFilter === 'receivable' ? 'all' : 'receivable')}
+                onKeyDown={(e) => e.key === 'Enter' && setStatusChipFilter(statusChipFilter === 'receivable' ? 'all' : 'receivable')}
+                className={`erp-card p-4 flex flex-col justify-between gap-2 cursor-pointer transition text-left ${
+                  statusChipFilter === 'receivable' ? 'border-amber-400 ring-2 ring-amber-400/20' : 'hover:border-amber-300'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Por cobrar</span>
+                  <MiniSparkline data={kpis.sparkPending} color="#d97706" id="pending" />
+                </div>
+                <div>
+                  <div className="text-2xl font-black text-slate-900 tabular-nums tracking-tight">
+                    {loading ? <span className="inline-block w-28 h-7 rounded erp-skeleton" /> : formatCOP(kpis.totalPending)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                    {kpis.receivableCount} {kpis.receivableCount === 1 ? 'documento pendiente' : 'documentos pendientes'}
+                  </div>
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">Notas Crédito / Débito</span>
-                <div className="text-xl font-black text-indigo-700 mt-1 tabular-nums">{kpis.notesCount}</div>
+
+              {/* Vencido (en rojo) */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setStatusChipFilter(statusChipFilter === 'overdue' ? 'all' : 'overdue')}
+                onKeyDown={(e) => e.key === 'Enter' && setStatusChipFilter(statusChipFilter === 'overdue' ? 'all' : 'overdue')}
+                className={`erp-card p-4 flex flex-col justify-between gap-2 cursor-pointer transition text-left ${
+                  kpis.overdueCount > 0 ? 'border-rose-200 bg-rose-50/25' : ''
+                } ${statusChipFilter === 'overdue' ? 'border-rose-500 ring-2 ring-rose-500/20' : 'hover:border-rose-300'}`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className={`text-[11px] font-bold uppercase tracking-wide ${kpis.overdueCount > 0 ? 'text-rose-700' : 'text-slate-500'}`}>
+                    Vencido
+                  </span>
+                  <MiniSparkline data={kpis.sparkOverdue} color="#e11d48" id="overdue" />
+                </div>
+                <div>
+                  <div className={`text-2xl font-black tabular-nums tracking-tight ${kpis.overdueCount > 0 ? 'text-rose-700' : 'text-slate-900'}`}>
+                    {loading ? <span className="inline-block w-28 h-7 rounded erp-skeleton" /> : formatCOP(kpis.totalOverdue)}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                    {kpis.overdueCount === 0
+                      ? 'Sin cartera vencida'
+                      : `${kpis.overdueCount} ${kpis.overdueCount === 1 ? 'factura en mora' : 'facturas en mora'}`}
+                  </div>
+                </div>
+              </div>
+
+              {/* Pendiente de DIAN */}
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setStatusChipFilter(statusChipFilter === 'rejected' ? 'all' : 'rejected')}
+                onKeyDown={(e) => e.key === 'Enter' && setStatusChipFilter(statusChipFilter === 'rejected' ? 'all' : 'rejected')}
+                className={`erp-card p-4 flex flex-col justify-between gap-2 cursor-pointer transition text-left ${
+                  kpis.pendingDianCount > 0 ? 'border-orange-200 bg-orange-50/20' : ''
+                } hover:border-orange-300`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">Pendiente de DIAN</span>
+                  <MiniSparkline data={kpis.sparkDian} color="#ea580c" id="dian" />
+                </div>
+                <div>
+                  <div className={`text-2xl font-black tabular-nums tracking-tight ${kpis.pendingDianCount > 0 ? 'text-orange-700' : 'text-emerald-700'}`}>
+                    {loading ? <span className="inline-block w-14 h-7 rounded erp-skeleton" /> : kpis.pendingDianCount}
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+                    {kpis.rejectedDianCount > 0
+                      ? `${kpis.rejectedDianCount} rechazada${kpis.rejectedDianCount === 1 ? '' : 's'} por corregir`
+                      : kpis.pendingDianCount === 0
+                      ? 'Todo al día ante DIAN'
+                      : 'Sin validar / borrador'}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Pestañas de Tipo de Documento */}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex bg-white border border-slate-200 rounded-xl p-1 gap-1">
+            {/* 2. Filtros en Chips con Conteo + Tipo de Documento */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filtrar por estado">
                 {[
-                  { id: 'all', label: 'Todos' },
-                  { id: 'out_invoice', label: 'Facturas de Venta' },
-                  { id: 'out_refund', label: 'Notas Crédito' },
-                  { id: 'out_debit', label: 'Notas Débito' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setTypeFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
-                      typeFilter === tab.id
-                        ? 'bg-blue-700 text-white shadow-2xs'
-                        : 'text-slate-600 hover:bg-slate-100'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
+                  { id: 'all', label: 'Todos', count: chipCounts.all, activeCls: 'bg-slate-900 text-white border-slate-900' },
+                  { id: 'emitted', label: 'Emitidas', count: chipCounts.emitted, activeCls: 'bg-emerald-700 text-white border-emerald-700' },
+                  { id: 'receivable', label: 'Por cobrar', count: chipCounts.receivable, activeCls: 'bg-amber-600 text-white border-amber-600' },
+                  { id: 'overdue', label: 'Vencidas', count: chipCounts.overdue, activeCls: 'bg-rose-600 text-white border-rose-600' },
+                  { id: 'rejected', label: 'Rechazadas', count: chipCounts.rejected, activeCls: 'bg-rose-800 text-white border-rose-800' },
+                ].map((chip) => {
+                  const active = statusChipFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      onClick={() => setStatusChipFilter(chip.id)}
+                      aria-pressed={active}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition cursor-pointer ${
+                        active
+                          ? chip.activeCls
+                          : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+                      }`}
+                    >
+                      <span>{chip.label}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums ${
+                          active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {chip.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 ml-auto">
+                <div className="inline-flex bg-white border border-slate-200 rounded-lg p-0.5 gap-0.5">
+                  {[
+                    { id: 'all', label: 'Todos' },
+                    { id: 'out_invoice', label: 'Facturas' },
+                    { id: 'out_refund', label: 'NC' },
+                    { id: 'out_debit', label: 'ND' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTypeFilter(tab.id)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer ${
+                        typeFilter === tab.id
+                          ? 'bg-blue-700 text-white'
+                          : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="text-[11px] text-slate-500 hidden sm:block">
+                  Prefijo: <b className="font-mono text-slate-800">{dianConfig.resolution_prefix || 'SETP'}</b> · Sig.:{' '}
+                  <b className="font-mono text-blue-700">{dianConfig.resolution_current}</b>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. Tabla de Documentos (Escritorio) + Tarjetas Apiladas (Móvil) */}
+            {loading ? (
+              <div className="erp-card p-4 space-y-3" aria-busy="true" aria-label="Cargando documentos electrónicos">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <div key={n} className="grid grid-cols-12 gap-3 items-center py-2 border-b border-slate-100 last:border-0">
+                    <div className="col-span-3 h-4 rounded erp-skeleton" />
+                    <div className="col-span-2 h-5 rounded-full erp-skeleton" />
+                    <div className="col-span-3 h-4 rounded erp-skeleton" />
+                    <div className="col-span-2 h-4 rounded erp-skeleton" />
+                    <div className="col-span-2 h-6 rounded erp-skeleton" />
+                  </div>
                 ))}
               </div>
-
-              <div className="text-xs text-slate-500">
-                Prefijo actual: <b className="font-mono text-slate-800">{dianConfig.resolution_prefix || 'SETP'}</b> · Sig. consecutivo:{' '}
-                <b className="font-mono text-blue-700">{dianConfig.resolution_current}</b>
+            ) : filteredInvoices.length === 0 ? (
+              <div className="erp-card py-12 px-6 text-center space-y-3">
+                <EmptyInvoicesIllustration />
+                <div className="space-y-1">
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {dateFilter.mode !== 'all'
+                      ? `No hay documentos en ${getDateFilterLabel(dateFilter)}`
+                      : statusChipFilter !== 'all' || searchTerm.trim()
+                      ? 'Sin resultados para este filtro'
+                      : 'Aún no tienes facturas electrónicas'}
+                  </h3>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    {statusChipFilter !== 'all' || searchTerm.trim() || dateFilter.mode !== 'all'
+                      ? 'Prueba cambiando el filtro de estado, el período o el texto de búsqueda.'
+                      : 'Crea tu primera factura electrónica con CUFE, QR DIAN y envío automático al cliente.'}
+                  </p>
+                </div>
+                <div className="pt-1 flex items-center justify-center gap-2">
+                  {(statusChipFilter !== 'all' || typeFilter !== 'all' || dateFilter.mode !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusChipFilter('all');
+                        setTypeFilter('all');
+                        setDateFilter(DEFAULT_DATE_FILTER);
+                      }}
+                      className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition cursor-pointer"
+                    >
+                      Limpiar filtros
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setCreateModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nueva factura</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            ) : (
+              <>
+                {/* Vista Tabla Escritorio */}
+                <div className="hidden md:block erp-card overflow-x-auto">
+                  <table className="w-full min-w-[920px] text-left text-xs">
+                    <thead className="bg-slate-50/90 border-b border-slate-200 text-slate-600 text-[11px] uppercase font-bold tracking-wide">
+                      <tr>
+                        <th className="py-3 px-4">Documento / CUFE</th>
+                        <th className="py-3 px-3">Tipo</th>
+                        <th className="py-3 px-3">Cliente</th>
+                        <th className="py-3 px-3">Fecha</th>
+                        <th className="py-3 px-3 text-center">Estado DIAN</th>
+                        <th className="py-3 px-3 text-right">Total</th>
+                        <th className="py-3 px-3 min-w-[155px]">Estado de cobro</th>
+                        <th className="py-3 px-3 text-center">Acciones rápidas</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {filteredInvoices.map((inv) => {
+                        const meta = getDocMeta(inv.move_type);
+                        const dianBadge = getDianStatusBadge(inv);
+                        const progress = getPaymentProgress(inv);
+                        const daysOverdue = getDaysOverdue(inv);
+                        const cufe = inv.dian_stamp?.cufe;
+                        const hasXml = Boolean(inv.dian_stamp?.cufe || inv.dian_stamp?.status === 'accepted');
+                        const canCreditNote = inv.move_type === 'out_invoice' && inv.state === 'posted';
 
-            {/* Tabla de Documentos */}
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full min-w-[800px] text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
-                  <tr>
-                    <th className="py-3 px-4">Documento</th>
-                    <th className="py-3 px-4">Tipo</th>
-                    <th className="py-3 px-4">Cliente</th>
-                    <th className="py-3 px-4">Fecha</th>
-                    <th className="py-3 px-4 text-center">Estado DIAN</th>
-                    <th className="py-3 px-4 text-right">Total</th>
-                    <th className="py-3 px-4 text-right">Pendiente</th>
-                    <th className="py-3 px-4 text-center">Cobro</th>
-                    <th className="py-3 px-4 text-center">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loading ? (
-                    <tr>
-                      <td colSpan="9" className="py-10 text-center text-slate-400">
-                        Cargando documentos electrónicos...
-                      </td>
-                    </tr>
-                  ) : filteredInvoices.length === 0 ? (
-                    <tr>
-                      <td colSpan="9" className="py-10 text-center text-slate-400">
-                        {dateFilter.mode !== 'all' ? (
-                          <>No hay documentos registrados en <b>{getDateFilterLabel(dateFilter)}</b>.</>
-                        ) : (
-                          <>No hay documentos que coincidan. Pulsa <b>"Nueva Factura"</b> para emitir directamente o factura desde un pedido de venta.</>
-                        )}
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredInvoices.map((inv) => {
-                      const meta = getDocMeta(inv.move_type);
-                      return (
-                        <tr
-                          key={inv.id}
-                          onClick={() => handleSelectInvoice(inv.id)}
-                          className="hover:bg-slate-50 cursor-pointer transition-colors"
-                        >
-                          <td className="py-3 px-4">
-                            <div className="font-mono font-bold text-blue-700">
+                        return (
+                          <tr
+                            key={inv.id}
+                            onClick={() => handleSelectInvoice(inv.id)}
+                            className="hover:bg-slate-50/90 cursor-pointer transition-colors"
+                          >
+                            {/* Documento + CUFE abreviado con copiar */}
+                            <td className="py-3 px-4">
+                              <div className="font-mono font-bold text-blue-700 text-[13px]">
+                                {inv.dian_stamp?.dian_number || inv.name}
+                              </div>
+                              <div className="flex items-center gap-1.5 mt-0.5">
+                                {cufe ? (
+                                  <>
+                                    <span
+                                      className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded"
+                                      title={`${meta.codeLabel}: ${cufe}`}
+                                    >
+                                      {cufe.slice(0, 8)}…
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => handleCopyRowCufe(e, inv)}
+                                      className="p-0.5 rounded text-slate-400 hover:text-blue-700 hover:bg-blue-50 transition cursor-pointer"
+                                      title={`Copiar ${meta.codeLabel} completo`}
+                                      aria-label={`Copiar ${meta.codeLabel} de ${inv.dian_stamp?.dian_number || inv.name}`}
+                                    >
+                                      {copiedRowId === inv.id ? (
+                                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="w-3.5 h-3.5" />
+                                      )}
+                                    </button>
+                                  </>
+                                ) : (
+                                  <span className="text-[10px] font-mono text-slate-400">{inv.name}</span>
+                                )}
+                              </div>
+                            </td>
+
+                            {/* Tipo */}
+                            <td className="py-3 px-3">
+                              <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border whitespace-nowrap ${meta.badge}`}>
+                                {meta.short}
+                              </span>
+                            </td>
+
+                            {/* Cliente */}
+                            <td className="py-3 px-3 max-w-[200px]">
+                              <div className="font-semibold text-slate-900 truncate">{inv.partner?.name}</div>
+                              <div className="text-[10px] text-slate-500 font-mono truncate">{inv.partner?.vat || '—'}</div>
+                            </td>
+
+                            {/* Fecha */}
+                            <td className="py-3 px-3 text-slate-600 tabular-nums whitespace-nowrap">
+                              <div>{inv.invoice_date}</div>
+                              {inv.invoice_date_due && inv.invoice_date_due !== inv.invoice_date && (
+                                <div className="text-[10px] text-slate-400">Vence {inv.invoice_date_due}</div>
+                              )}
+                            </td>
+
+                            {/* Estado DIAN */}
+                            <td className="py-3 px-3 text-center whitespace-nowrap">
+                              <span
+                                title={dianBadge.tooltip}
+                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${dianBadge.cls}`}
+                              >
+                                {dianBadge.label}
+                              </span>
+                            </td>
+
+                            {/* Total */}
+                            <td className="py-3 px-3 text-right whitespace-nowrap">
+                              <div className="font-bold text-slate-900 tabular-nums text-[13px]">
+                                {formatCOP(inv.amount_total)}
+                              </div>
+                              {inv.move_type !== 'out_refund' && Number(inv.amount_residual || 0) > 0.01 && (
+                                <div className="text-[10px] font-semibold text-rose-600 tabular-nums">
+                                  Saldo {formatCOP(inv.amount_residual)}
+                                </div>
+                              )}
+                            </td>
+
+                            {/* Estado de cobro con barra de progreso + mora */}
+                            <td className="py-3 px-3">
+                              <div className="flex items-center justify-between gap-2 text-[10px] font-bold mb-1">
+                                <span className={progress.textCls}>{progress.label}</span>
+                                {daysOverdue > 0 && (
+                                  <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-extrabold tabular-nums">
+                                    {daysOverdue}d mora
+                                  </span>
+                                )}
+                              </div>
+                              <div
+                                className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden"
+                                role="progressbar"
+                                aria-valuenow={progress.percent}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-label={`Progreso de pago: ${progress.percent}%`}
+                              >
+                                <div
+                                  className={`h-full rounded-full transition-all ${progress.barCls}`}
+                                  style={{ width: `${progress.percent}%` }}
+                                />
+                              </div>
+                            </td>
+
+                            {/* Acciones rápidas por fila */}
+                            <td className="py-3 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                              <div className="inline-flex items-center gap-0.5">
+                                <a
+                                  href={`${api.defaults.baseURL}/invoicing/${inv.id}/pdf`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
+                                  title="Ver Factura PDF (con QR DIAN)"
+                                  aria-label="Ver PDF"
+                                >
+                                  <FileText className="w-4 h-4" />
+                                </a>
+
+                                {hasXml ? (
+                                  <a
+                                    href={`${api.defaults.baseURL}/invoicing/${inv.id}/dian-xml`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition"
+                                    title="Descargar XML UBL 2.1"
+                                    aria-label="Descargar XML"
+                                  >
+                                    <FileCode className="w-4 h-4" />
+                                  </a>
+                                ) : (
+                                  <span
+                                    className="p-1.5 text-slate-300 cursor-not-allowed"
+                                    title="XML disponible al emitir a la DIAN"
+                                  >
+                                    <FileCode className="w-4 h-4" />
+                                  </span>
+                                )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEmailModal(inv)}
+                                  className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-lg transition cursor-pointer"
+                                  title="Reenviar por correo electrónico"
+                                  aria-label="Reenviar por correo"
+                                >
+                                  <Mail className="w-4 h-4" />
+                                </button>
+
+                                {canCreditNote && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenNoteModal(inv)}
+                                    className="p-1.5 text-slate-500 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition cursor-pointer"
+                                    title="Crear Nota Crédito / Débito"
+                                    aria-label="Crear nota crédito"
+                                  >
+                                    <FileMinus2 className="w-4 h-4" />
+                                  </button>
+                                )}
+
+                                <a
+                                  href={`${api.defaults.baseURL}/invoicing/${inv.id}/payment-ticket`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
+                                  title="Imprimir tirilla de pago (80mm)"
+                                  aria-label="Imprimir tirilla 80mm"
+                                >
+                                  <Printer className="w-4 h-4" />
+                                </a>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteInvoice(inv.id)}
+                                  className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                                  title="Eliminar documento"
+                                  aria-label="Eliminar documento"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Vista Tarjetas Apiladas (Móvil) */}
+                <div className="md:hidden space-y-3">
+                  {filteredInvoices.map((inv) => {
+                    const meta = getDocMeta(inv.move_type);
+                    const dianBadge = getDianStatusBadge(inv);
+                    const progress = getPaymentProgress(inv);
+                    const daysOverdue = getDaysOverdue(inv);
+                    const cufe = inv.dian_stamp?.cufe;
+                    const hasXml = Boolean(inv.dian_stamp?.cufe || inv.dian_stamp?.status === 'accepted');
+                    const canCreditNote = inv.move_type === 'out_invoice' && inv.state === 'posted';
+
+                    return (
+                      <div
+                        key={inv.id}
+                        onClick={() => handleSelectInvoice(inv.id)}
+                        className="erp-card p-3.5 space-y-2.5 cursor-pointer active:bg-slate-50 transition"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-mono font-bold text-blue-700 text-sm">
                               {inv.dian_stamp?.dian_number || inv.name}
                             </div>
-                            {inv.dian_stamp?.dian_number && (
-                              <div className="text-[10px] font-mono text-slate-400">{inv.name}</div>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
+                            <div className="text-xs font-semibold text-slate-900 mt-0.5">{inv.partner?.name}</div>
+                            <div className="text-[11px] text-slate-500 tabular-nums">{inv.invoice_date}</div>
+                          </div>
+                          <div className="text-right shrink-0 space-y-1">
                             <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${meta.badge}`}>
                               {meta.short}
                             </span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <div className="font-semibold text-slate-900">{inv.partner?.name}</div>
-                            <div className="text-[11px] text-slate-400 font-mono">{inv.partner?.vat || ''}</div>
-                          </td>
-                          <td className="py-3 px-4 text-xs text-slate-500">
-                            <div>{inv.invoice_date}</div>
-                            {getDaysOverdue(inv) > 0 && (
-                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-black">
-                                Vencida ({getDaysOverdue(inv)}d)
+                            <div>
+                              <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${dianBadge.cls}`}>
+                                {dianBadge.label}
                               </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            {inv.dian_stamp?.status === 'accepted' ? (
-                              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>
-                                  {inv.dian_stamp.environment === 'produccion'
-                                    ? 'DIAN Oficial'
-                                    : inv.dian_stamp.environment === 'habilitacion'
-                                    ? 'Habilitación'
-                                    : 'Simulada OK'}
-                                </span>
-                              </span>
-                            ) : inv.dian_stamp?.status === 'rejected' ? (
-                              <span className="inline-flex items-center space-x-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                                <AlertTriangle className="w-3.5 h-3.5" />
-                                <span>Rechazada</span>
-                              </span>
-                            ) : inv.state === 'posted' ? (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                                Lista p/ DIAN
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-500">
-                                Borrador
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-right font-black text-slate-900">
-                            {formatCOP(inv.amount_total)}
-                          </td>
-                          <td className="py-3 px-4 text-right font-bold text-rose-600">
-                            {inv.move_type === 'out_refund' ? '-' : formatCOP(inv.amount_residual)}
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            {inv.move_type === 'out_refund' ? (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                                Aplicada
-                              </span>
-                            ) : (
-                              <span
-                                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
-                                  inv.payment_state === 'paid'
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : inv.payment_state === 'partial'
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-rose-100 text-rose-700'
-                                }`}
-                              >
-                                {inv.payment_state === 'paid'
-                                  ? 'Pagada'
-                                  : inv.payment_state === 'partial'
-                                  ? 'Parcial'
-                                  : 'Pendiente'}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
-                            <div className="inline-flex items-center space-x-1">
-                              <a
-                                href={`${api.defaults.baseURL}/invoicing/${inv.id}/pdf`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
-                                title="Imprimir Factura PDF Normal (con QR DIAN)"
-                              >
-                                <FileText className="w-4 h-4" />
-                              </a>
-                              <a
-                                href={`${api.defaults.baseURL}/invoicing/${inv.id}/payment-ticket`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition"
-                                title="Imprimir Solo Tirilla de Pago (80mm)"
-                              >
-                                <Printer className="w-4 h-4" />
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteInvoice(inv.id)}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
-                                title="Eliminar documento"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
                             </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                          </div>
+                        </div>
+
+                        {cufe && (
+                          <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            <span className="font-mono text-[10px] text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                              {meta.codeLabel}: {cufe.slice(0, 8)}…
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => handleCopyRowCufe(e, inv)}
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-700 cursor-pointer"
+                            >
+                              {copiedRowId === inv.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                              <span>{copiedRowId === inv.id ? 'Copiado' : 'Copiar'}</span>
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="flex items-end justify-between gap-3 pt-1 border-t border-slate-100">
+                          <div className="flex-1">
+                            <div className="flex items-center gap-2 text-[10px] font-bold mb-1">
+                              <span className={progress.textCls}>{progress.label}</span>
+                              {daysOverdue > 0 && (
+                                <span className="px-1.5 py-0.2 rounded bg-rose-100 text-rose-700">{daysOverdue}d mora</span>
+                              )}
+                            </div>
+                            <div className="w-full h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                              <div className={`h-full rounded-full ${progress.barCls}`} style={{ width: `${progress.percent}%` }} />
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-black text-slate-900 text-sm tabular-nums">{formatCOP(inv.amount_total)}</div>
+                            {inv.move_type !== 'out_refund' && Number(inv.amount_residual || 0) > 0.01 && (
+                              <div className="text-[10px] font-semibold text-rose-600 tabular-nums">
+                                Saldo {formatCOP(inv.amount_residual)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <div
+                          className="flex items-center justify-end gap-1 pt-2 border-t border-slate-100"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <a
+                            href={`${api.defaults.baseURL}/invoicing/${inv.id}/pdf`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold"
+                          >
+                            <FileText className="w-3.5 h-3.5" />
+                            <span>PDF</span>
+                          </a>
+                          {hasXml && (
+                            <a
+                              href={`${api.defaults.baseURL}/invoicing/${inv.id}/dian-xml`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[11px] font-semibold"
+                            >
+                              <FileCode className="w-3.5 h-3.5" />
+                              <span>XML</span>
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEmailModal(inv)}
+                            className="p-1.5 rounded-lg bg-slate-100 text-slate-700 cursor-pointer"
+                            aria-label="Reenviar por correo"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                          </button>
+                          {canCreditNote && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenNoteModal(inv)}
+                              className="p-1.5 rounded-lg bg-purple-50 text-purple-700 cursor-pointer"
+                              aria-label="Crear nota crédito"
+                            >
+                              <FileMinus2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteInvoice(inv.id)}
+                            className="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            aria-label="Eliminar documento"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -1543,7 +2093,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                 <Mail className="w-5 h-5 text-blue-700" />
                 <h3 className="text-base font-black text-slate-900">Enviar Documento Electrónico</h3>
               </div>
-              <button onClick={() => setEmailModalOpen(false)} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
+              <button onClick={() => { setEmailModalOpen(false); setEmailTargetInvoice(null); }} className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -1575,7 +2125,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
               <div className="flex justify-end space-x-2 pt-2 border-t">
                 <button
                   type="button"
-                  onClick={() => setEmailModalOpen(false)}
+                  onClick={() => { setEmailModalOpen(false); setEmailTargetInvoice(null); }}
                   className="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 font-bold cursor-pointer"
                 >
                   Cancelar
@@ -1719,11 +2269,15 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
       {/* Modal Nota Crédito / Nota Débito */}
       <CreditDebitNoteModal
         open={noteModalOpen}
-        onClose={() => setNoteModalOpen(false)}
-        originInvoice={selectedInvoice}
+        onClose={() => {
+          setNoteModalOpen(false);
+          setNoteOriginInvoice(null);
+        }}
+        originInvoice={noteOriginInvoice || selectedInvoice}
         onCreated={(newId) => {
           fetchInvoices();
           fetchDianConfig();
+          setNoteOriginInvoice(null);
           handleSelectInvoice(newId);
         }}
       />
