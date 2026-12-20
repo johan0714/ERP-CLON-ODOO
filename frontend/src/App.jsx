@@ -190,7 +190,13 @@ export default function App() {
   }
 
   return (
-    <div className="h-screen w-screen bg-slate-50 flex overflow-hidden font-sans antialiased text-slate-800 relative">
+    <div
+      className="h-screen w-screen flex overflow-hidden font-sans antialiased text-slate-800 relative"
+      style={{
+        background:
+          'radial-gradient(circle at 0% 15%, rgba(29, 78, 216, 0.10), transparent 36%), radial-gradient(circle at 0% 85%, rgba(4, 120, 87, 0.10), transparent 34%), #f6f8fb',
+      }}
+    >
       {/* Professional Responsive Collapsible Sidebar & Mobile Drawer */}
       <Sidebar
         activeApp={activeApp}

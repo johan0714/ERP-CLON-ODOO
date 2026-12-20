@@ -443,7 +443,7 @@ export default function Sidebar({
 
         {/* Sede Dropdown & System Status Footer */}
         <div
-          className="p-3 border-t shrink-0 bg-slate-950/50 space-y-2.5"
+          className="p-3 border-t shrink-0 bg-slate-950/35 space-y-2.5"
           style={{ borderColor: 'var(--sidebar-border)' }}
         >
           <div className="relative" ref={branchRef}>

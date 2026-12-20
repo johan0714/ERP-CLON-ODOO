@@ -45,33 +45,45 @@ export default function ReceivablesPanel({ onSelectInvoice }) {
 
   return (
     <div className="space-y-4">
-      {/* KPIs Cartera CxC */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase text-slate-400">Cartera Total (CxC)</span>
-          <div className="text-xl font-black text-slate-900 mt-1">{formatCOP(summary.total_receivable)}</div>
+      {/* Banda resumen plana dividida por líneas de 1px */}
+      <div className="erp-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
+        <div className="p-4">
+          <span className="text-xs font-medium text-slate-500">Cartera total (CxC)</span>
+          <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+            {formatCOP(summary.total_receivable)}
+          </div>
         </div>
-        <div className="bg-white rounded-2xl border border-rose-200 p-4 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase text-rose-500">Saldo Vencido (Mora)</span>
-          <div className="text-xl font-black text-rose-600 mt-1">{formatCOP(summary.total_overdue)}</div>
-          <span className="text-[11px] text-rose-500 font-semibold">{summary.overdue_invoices_count || 0} factura(s) vencida(s)</span>
+        <div className="p-4">
+          <span className="text-xs font-medium text-rose-700">Saldo vencido (mora)</span>
+          <div className="text-2xl font-bold text-rose-700 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+            {formatCOP(summary.total_overdue)}
+          </div>
+          <span className="text-[11px] text-rose-600 font-medium tabular-nums">
+            {summary.overdue_invoices_count || 0} {summary.overdue_invoices_count === 1 ? 'factura vencida' : 'facturas vencidas'}
+          </span>
         </div>
-        <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase text-emerald-600">Saldo al Día</span>
-          <div className="text-xl font-black text-emerald-700 mt-1">{formatCOP(summary.total_current)}</div>
+        <div className="p-4">
+          <span className="text-xs font-medium text-emerald-700">Saldo al día</span>
+          <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+            {formatCOP(summary.total_current)}
+          </div>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-          <span className="text-[11px] font-bold uppercase text-slate-400">Clientes con Saldo</span>
-          <div className="text-xl font-black text-blue-700 mt-1">{summary.customers_count || 0}</div>
-          <span className="text-[11px] text-slate-400">{summary.open_invoices_count || 0} facturas abiertas</span>
+        <div className="p-4">
+          <span className="text-xs font-medium text-slate-500">Clientes con saldo</span>
+          <div className="text-2xl font-bold text-blue-700 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+            {summary.customers_count || 0}
+          </div>
+          <span className="text-[11px] text-slate-500 tabular-nums">
+            {summary.open_invoices_count || 0} {summary.open_invoices_count === 1 ? 'factura abierta' : 'facturas abiertas'}
+          </span>
         </div>
       </div>
 
-      {/* Lista de Clientes con Cartera */}
+      {/* Lista de clientes con cartera */}
       {customers.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-2">
-          <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto" />
-          <div className="font-bold text-slate-800">¡Cartera al día!</div>
+        <div className="erp-card p-10 text-center space-y-2">
+          <CheckCircle2 className="w-9 h-9 text-emerald-600 mx-auto" />
+          <div className="font-bold text-slate-900 text-sm">Cartera al día</div>
           <p className="text-xs text-slate-500">No hay facturas publicadas con saldo pendiente por cobrar.</p>
         </div>
       ) : (
@@ -79,7 +91,7 @@ export default function ReceivablesPanel({ onSelectInvoice }) {
           {customers.map((c) => {
             const isOpen = expandedId === c.partner_id;
             return (
-              <div key={c.partner_id} className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+              <div key={c.partner_id} className="erp-card overflow-hidden">
                 <div
                   onClick={() => setExpandedId(isOpen ? null : c.partner_id)}
                   className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50 cursor-pointer transition"

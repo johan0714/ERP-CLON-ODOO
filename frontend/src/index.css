@@ -24,11 +24,11 @@
     --erp-shadow-sm: 0 2px 8px -2px rgba(12, 26, 53, 0.07), 0 1px 2px 0 rgba(12, 26, 53, 0.03);
     --erp-shadow-md: 0 10px 24px -8px rgba(12, 26, 53, 0.14);
 
-    /* Tokens de Barra Lateral (Azul marino con degradado sutil) */
-    --sidebar-bg-start: #0f172a;  /* Slate 900 */
-    --sidebar-bg-mid: #0c1a35;    /* Navy deep */
-    --sidebar-bg-end: #091326;    /* Navy darker */
-    --sidebar-border: rgba(148, 163, 184, 0.14);
+    /* Tokens de Barra Lateral (Azul marino semitransparente tipo cristal) */
+    --sidebar-bg-start: rgba(15, 23, 42, 0.84);
+    --sidebar-bg-mid: rgba(12, 26, 53, 0.78);
+    --sidebar-bg-end: rgba(9, 19, 38, 0.82);
+    --sidebar-border: rgba(148, 163, 184, 0.22);
     --sidebar-text: #cbd5e1;      /* Slate 300 - AA on dark navy */
     --sidebar-text-muted: #94a3b8;/* Slate 400 - readable metadata */
     --sidebar-hover-bg: rgba(148, 163, 184, 0.10);
@@ -110,7 +110,10 @@
 
 .erp-sidebar-surface {
   background: linear-gradient(180deg, var(--sidebar-bg-start) 0%, var(--sidebar-bg-mid) 52%, var(--sidebar-bg-end) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
   border-color: var(--sidebar-border);
+  box-shadow: 4px 0 24px -12px rgba(12, 26, 53, 0.35);
 }
 
 .erp-card {

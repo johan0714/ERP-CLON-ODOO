@@ -1310,34 +1310,40 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                   totalCount={filteredPurchases.length}
                 />
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase text-slate-400">
-                      Total Compras ({getDateFilterLabel(dateFilter)})
+                <div className="erp-card overflow-hidden grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+                  <div className="p-4">
+                    <span className="text-xs font-medium text-slate-500">
+                      Total compras ({getDateFilterLabel(dateFilter)})
                     </span>
-                    <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(totalPurchased)}</div>
+                    <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                      {formatCOP(totalPurchased)}
+                    </div>
                   </div>
-                  <div className="bg-white rounded-2xl border border-amber-200 p-4 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase text-amber-600">Cuentas por Pagar (CxP)</span>
-                    <div className="text-xl font-black text-amber-700 mt-1 tabular-nums">{formatCOP(totalToPay)}</div>
+                  <div className="p-4">
+                    <span className="text-xs font-medium text-amber-700">Cuentas por pagar (CxP)</span>
+                    <div className="text-2xl font-bold text-amber-700 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                      {formatCOP(totalToPay)}
+                    </div>
                   </div>
-                  <div className="bg-white rounded-2xl border border-emerald-200 p-4 shadow-2xs">
-                    <span className="text-[11px] font-bold uppercase text-emerald-600">Facturas Proveedor</span>
-                    <div className="text-xl font-black text-emerald-700 mt-1 tabular-nums">{purchasesByDate.length}</div>
+                  <div className="p-4">
+                    <span className="text-xs font-medium text-emerald-700">Facturas proveedor</span>
+                    <div className="text-2xl font-bold text-emerald-700 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                      {purchasesByDate.length}
+                    </div>
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-                  <table className="w-full min-w-[760px] text-left text-sm">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+                <div className="erp-card overflow-x-auto">
+                  <table className="w-full min-w-[760px] text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-semibold">
                       <tr>
-                        <th className="py-3 px-4">N° Compra</th>
-                        <th className="py-3 px-4">Fact. Proveedor</th>
+                        <th className="py-3 px-4">N° compra</th>
+                        <th className="py-3 px-4">Fact. proveedor</th>
                         <th className="py-3 px-4">Proveedor</th>
-                        <th className="py-3 px-4">Fecha / Venc.</th>
+                        <th className="py-3 px-4">Fecha / venc.</th>
                         <th className="py-3 px-4 text-right">Total</th>
-                        <th className="py-3 px-4 text-right">Por Pagar</th>
-                        <th className="py-3 px-4 text-center">Estado Pago</th>
+                        <th className="py-3 px-4 text-right">Por pagar</th>
+                        <th className="py-3 px-4 text-center">Estado pago</th>
                         <th className="py-3 px-4 text-center">Inventario</th>
                         <th className="py-3 px-4 text-center">Acciones</th>
                       </tr>
