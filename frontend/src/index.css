@@ -39,6 +39,16 @@
     --accent-contacts: #94a3b8;         /* Neutral slate */
     --accent-contacts-bg: linear-gradient(90deg, rgba(148, 163, 184, 0.20), rgba(148, 163, 184, 0.06));
 
+    /* Tokens sector automotriz / lubricantes */
+    --brand-graphite: #111820;
+    --brand-steel: #1c2836;
+    --brand-amber: #c87a19;
+    --brand-amber-hover: #a96210;
+    --brand-amber-soft: #fdf4e7;
+    --brand-amber-border: #f0d1a0;
+    --font-display: "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
     /* Tokens Facturación Electrónica DIAN */
     --dian-accepted: #047857;
     --dian-accepted-bg: #ecfdf5;
