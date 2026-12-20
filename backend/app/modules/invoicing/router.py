@@ -5,6 +5,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
+from backend.app.core.auth import require_admin
+from backend.app.core.crypto import encrypt_secret
 from backend.app.core.database import get_db
 from backend.app.models.models import (
     AccountMove,
@@ -72,8 +74,9 @@ def _serialize_dian_config(config: DianConfig) -> DianConfigOut:
     out.has_certificate = bool(config.cert_p12_base64)
     out.has_logo = bool(config.company_logo_base64)
     out.has_smtp_password = bool(config.smtp_password)
-    # No exponer la contraseña SMTP en claro al navegador (evita además autocompletado de Chrome)
+    # No exponer contraseñas ni PIN en claro al navegador (evita además autocompletado de Chrome)
     out.smtp_password = ""
+    out.software_pin = ""
     # Limpiar autocompletado accidental de login ERP
     if (out.smtp_user or "").strip().lower() in ("admin@empresa.com", "empleado@empresa.com"):
         out.smtp_user = ""
@@ -92,7 +95,11 @@ def get_dian_configuration(db: Session = Depends(get_db)):
 
 
 @router.post("/dian/config", response_model=DianConfigOut)
-def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get_db)):
+def update_dian_configuration(
+    config_in: DianConfigIn,
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+):
     """Actualiza datos fiscales, resolución DIAN, credenciales Software Propio y correo SMTP."""
     config = get_or_create_dian_config(db)
 
@@ -118,7 +125,8 @@ def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get
     config.company_merchant_registration = config_in.company_merchant_registration
 
     config.software_id = (config_in.software_id or "").strip() or None
-    config.software_pin = (config_in.software_pin or "").strip() or None
+    if config_in.software_pin is not None and config_in.software_pin.strip() != "":
+        config.software_pin = encrypt_secret(config_in.software_pin.strip())
     config.test_set_id = (config_in.test_set_id or "").strip() or None
 
     config.resolution_number = config_in.resolution_number
@@ -142,7 +150,7 @@ def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get
         if smtp_user_clean:
             config.smtp_user = smtp_user_clean
         if config_in.smtp_password is not None and config_in.smtp_password.strip() != "":
-            config.smtp_password = config_in.smtp_password.replace(" ", "")
+            config.smtp_password = encrypt_secret(config_in.smtp_password.replace(" ", ""))
         if config_in.smtp_from_name is not None:
             config.smtp_from_name = config_in.smtp_from_name.strip() or None
         config.smtp_use_tls = bool(config_in.smtp_use_tls)
@@ -158,7 +166,11 @@ def update_dian_configuration(config_in: DianConfigIn, db: Session = Depends(get
 
 
 @router.post("/dian/smtp", response_model=DianConfigOut)
-def update_smtp_configuration(smtp_in: SmtpConfigIn, db: Session = Depends(get_db)):
+def update_smtp_configuration(
+    smtp_in: SmtpConfigIn,
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+):
     """Actualiza ÚNICAMENTE la configuración de correo SMTP sin tocar Empresa/NIT/Resolución."""
     smtp_user = (smtp_in.smtp_user or "").strip()
     if smtp_user.lower() in ("admin@empresa.com", "empleado@empresa.com"):
@@ -172,7 +184,7 @@ def update_smtp_configuration(smtp_in: SmtpConfigIn, db: Session = Depends(get_d
     config.smtp_port = smtp_in.smtp_port or 587
     config.smtp_user = smtp_user or None
     if smtp_in.smtp_password is not None and smtp_in.smtp_password.strip() != "":
-        config.smtp_password = smtp_in.smtp_password.replace(" ", "")
+        config.smtp_password = encrypt_secret(smtp_in.smtp_password.replace(" ", ""))
     config.smtp_from_name = (smtp_in.smtp_from_name or "").strip() or None
     config.smtp_use_tls = bool(smtp_in.smtp_use_tls)
     config.updated_at = datetime.utcnow()
@@ -186,6 +198,7 @@ async def upload_dian_certificate(
     file: UploadFile = File(...),
     password: str = Form(""),
     db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
 ):
     """Carga y valida el certificado digital .p12 / .pfx para firma electrónica XAdES-EPES."""
     if not file.filename or not file.filename.lower().endswith((".p12", ".pfx")):
@@ -202,8 +215,8 @@ async def upload_dian_certificate(
 
     config = get_or_create_dian_config(db)
     config.cert_filename = file.filename
-    config.cert_p12_base64 = base64.b64encode(p12_bytes).decode("ascii")
-    config.cert_password = password
+    config.cert_p12_base64 = encrypt_secret(base64.b64encode(p12_bytes).decode("ascii"))
+    config.cert_password = encrypt_secret(password) if password else ""
     config.cert_subject = info["subject"]
     config.cert_issuer = info["issuer"]
     config.cert_valid_until = info["valid_until"]
@@ -221,7 +234,7 @@ async def upload_dian_certificate(
 
 
 @router.delete("/dian/certificate")
-def delete_dian_certificate(db: Session = Depends(get_db)):
+def delete_dian_certificate(db: Session = Depends(get_db), _admin=Depends(require_admin)):
     """Elimina el certificado digital cargado."""
     config = get_or_create_dian_config(db)
     config.cert_filename = None

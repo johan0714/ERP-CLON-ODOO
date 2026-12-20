@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import api from '../../api/client';
+import api, { withAuthToken } from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
 import { getPresentationBadge, COMMERCIAL_PRESENTATIONS } from '../inventory/InventoryView';
@@ -733,7 +733,7 @@ export default function SalesView({
                 )}
 
                 <a
-                  href={`${api.defaults.baseURL}/sales/${selectedOrder.id}/pdf`}
+                  href={withAuthToken(`/sales/${selectedOrder.id}/pdf`)}
                   target="_blank"
                   rel="noreferrer"
                   className="flex items-center space-x-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 text-xs font-bold transition"
@@ -1014,7 +1014,7 @@ export default function SalesView({
                         <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-flex items-center space-x-1.5">
                             <a
-                              href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
+                              href={withAuthToken(`/sales/${o.id}/pdf`)}
                               target="_blank"
                               rel="noreferrer"
                               className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition"
@@ -1151,7 +1151,7 @@ export default function SalesView({
                         <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
                           <div className="inline-flex items-center space-x-1">
                             <a
-                              href={`${api.defaults.baseURL}/sales/${o.id}/pdf`}
+                              href={withAuthToken(`/sales/${o.id}/pdf`)}
                               target="_blank"
                               rel="noreferrer"
                               className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"

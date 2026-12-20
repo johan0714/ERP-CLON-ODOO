@@ -110,9 +110,12 @@ export default function App() {
     const onSynced = () => refreshSidebarStats();
     window.addEventListener('erp:synced', onSynced);
     window.addEventListener('erp:invoices-updated', onSynced);
+    const onUnauthorized = () => setCurrentUser(null);
+    window.addEventListener('erp:unauthorized', onUnauthorized);
     return () => {
       window.removeEventListener('erp:synced', onSynced);
       window.removeEventListener('erp:invoices-updated', onSynced);
+      window.removeEventListener('erp:unauthorized', onUnauthorized);
     };
   }, [currentUser]);
 

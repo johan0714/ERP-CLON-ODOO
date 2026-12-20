@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../api/client';
+import api, { withAuthToken } from '../../api/client';
 import { formatCOP } from '../../utils/format';
 import useAutoSync from '../../hooks/useAutoSync';
 import {
@@ -128,7 +128,7 @@ export default function ReceivablesPanel({ onSelectInvoice }) {
                     </div>
 
                     <a
-                      href={`${api.defaults.baseURL}/invoicing/reports/receivables/${c.partner_id}/pdf`}
+                      href={withAuthToken(`/invoicing/reports/receivables/${c.partner_id}/pdf`)}
                       target="_blank"
                       rel="noreferrer"
                       onClick={(e) => e.stopPropagation()}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import api from '../../api/client';
+import api, { withAuthToken } from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
 import { getPresentationBadge } from '../inventory/InventoryView';
@@ -378,7 +378,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
     if (exportRange.date_from) params.set('date_from', exportRange.date_from);
     if (exportRange.date_to) params.set('date_to', exportRange.date_to);
     if (exportRange.move_type) params.set('move_type', exportRange.move_type);
-    window.open(`${api.defaults.baseURL}/invoicing/reports/export?${params.toString()}`, '_blank');
+    window.open(withAuthToken(`/invoicing/reports/export?${params.toString()}`), '_blank');
   };
 
   const applyExportPreset = (preset) => {
@@ -820,7 +820,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                           />
                           <div className="absolute left-0 mt-1.5 w-64 bg-white rounded-2xl shadow-xl border border-slate-200 p-1.5 z-40 space-y-1">
                             <a
-                              href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/pdf`}
+                              href={withAuthToken(`/invoicing/${selectedInvoice.id}/pdf`)}
                               target="_blank"
                               rel="noreferrer"
                               onClick={() => setPrintMenuOpen(false)}
@@ -833,7 +833,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                               </div>
                             </a>
                             <a
-                              href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/payment-ticket`}
+                              href={withAuthToken(`/invoicing/${selectedInvoice.id}/payment-ticket`)}
                               target="_blank"
                               rel="noreferrer"
                               onClick={() => setPrintMenuOpen(false)}
@@ -851,7 +851,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                     </div>
 
                     <a
-                      href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/zip`}
+                      href={withAuthToken(`/invoicing/${selectedInvoice.id}/zip`)}
                       target="_blank"
                       rel="noreferrer"
                       className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center space-x-1.5"
@@ -1026,7 +1026,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                         {/* Código QR Real generado por backend */}
                         <div className="bg-white p-1.5 rounded-xl border border-slate-200 shadow-2xs shrink-0">
                           <img
-                            src={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/qr`}
+                            src={withAuthToken(`/invoicing/${selectedInvoice.id}/qr`)}
                             alt="Código QR Oficial DIAN"
                             className="w-24 h-24 object-contain"
                           />
@@ -1073,7 +1073,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
 
                           <div className="flex flex-wrap items-center gap-2 pt-1">
                             <a
-                              href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/dian-xml`}
+                              href={withAuthToken(`/invoicing/${selectedInvoice.id}/dian-xml`)}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center space-x-1 px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-slate-700 text-[11px] font-bold hover:bg-slate-50"
@@ -1082,7 +1082,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                               <span>XML UBL 2.1</span>
                             </a>
                             <a
-                              href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/attached-document`}
+                              href={withAuthToken(`/invoicing/${selectedInvoice.id}/attached-document`)}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center space-x-1 px-2.5 py-1 bg-white border border-slate-300 rounded-lg text-slate-700 text-[11px] font-bold hover:bg-slate-50"
@@ -1258,7 +1258,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                                 </td>
                                 <td className="py-2 px-3 text-center">
                                   <a
-                                    href={`${api.defaults.baseURL}/invoicing/${selectedInvoice.id}/payments/${p.id}/pdf`}
+                                    href={withAuthToken(`/invoicing/${selectedInvoice.id}/payments/${p.id}/pdf`)}
                                     target="_blank"
                                     rel="noreferrer"
                                     className="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 text-[11px] font-bold"
@@ -1800,7 +1800,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                             <td className="py-3 px-3 text-center whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                               <div className="inline-flex items-center gap-0.5">
                                 <a
-                                  href={`${api.defaults.baseURL}/invoicing/${inv.id}/pdf`}
+                                  href={withAuthToken(`/invoicing/${inv.id}/pdf`)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
@@ -1812,7 +1812,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
 
                                 {hasXml ? (
                                   <a
-                                    href={`${api.defaults.baseURL}/invoicing/${inv.id}/dian-xml`}
+                                    href={withAuthToken(`/invoicing/${inv.id}/dian-xml`)}
                                     target="_blank"
                                     rel="noreferrer"
                                     className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition"
@@ -1853,7 +1853,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                                 )}
 
                                 <a
-                                  href={`${api.defaults.baseURL}/invoicing/${inv.id}/payment-ticket`}
+                                  href={withAuthToken(`/invoicing/${inv.id}/payment-ticket`)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition"
@@ -1961,7 +1961,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                           onClick={(e) => e.stopPropagation()}
                         >
                           <a
-                            href={`${api.defaults.baseURL}/invoicing/${inv.id}/pdf`}
+                            href={withAuthToken(`/invoicing/${inv.id}/pdf`)}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-semibold"
@@ -1971,7 +1971,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                           </a>
                           {hasXml && (
                             <a
-                              href={`${api.defaults.baseURL}/invoicing/${inv.id}/dian-xml`}
+                              href={withAuthToken(`/invoicing/${inv.id}/dian-xml`)}
                               target="_blank"
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 text-[11px] font-semibold"

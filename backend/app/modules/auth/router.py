@@ -3,7 +3,13 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from backend.app.core.database import get_db
-from backend.app.core.auth import hash_password, verify_password, create_access_token, decode_token, oauth2_scheme
+from backend.app.core.auth import (
+    hash_password,
+    verify_password,
+    create_access_token,
+    get_current_user,
+    require_admin,
+)
 from backend.app.models.models import ResUser
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
@@ -46,15 +52,8 @@ class UpdateProfileRequest(BaseModel):
     city: Optional[str] = None
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> ResUser:
-    payload = decode_token(token)
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Token no contiene identificador de usuario")
-    user = db.query(ResUser).filter(ResUser.id == int(user_id), ResUser.active == True).first()
-    if not user:
-        raise HTTPException(status_code=401, detail="Usuario no encontrado o inactivo")
-    return user
+class UpdateCityRequest(BaseModel):
+    city: str
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -114,13 +113,29 @@ def update_me(profile_in: UpdateProfileRequest, current_user: ResUser = Depends(
     return current_user
 
 
+@router.put("/me/city")
+def update_my_city(
+    city_in: UpdateCityRequest,
+    current_user: ResUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    current_user.city = city_in.city
+    db.commit()
+    db.refresh(current_user)
+    return {"user": UserOut.model_validate(current_user)}
+
+
 @router.get("/users", response_model=List[UserOut])
-def list_users(db: Session = Depends(get_db)):
+def list_users(db: Session = Depends(get_db), _admin: ResUser = Depends(require_admin)):
     return db.query(ResUser).filter(ResUser.active == True).all()
 
 
 @router.post("/users", response_model=UserOut)
-def create_user(user_in: CreateUserRequest, db: Session = Depends(get_db)):
+def create_user(
+    user_in: CreateUserRequest,
+    db: Session = Depends(get_db),
+    _admin: ResUser = Depends(require_admin),
+):
     existing = db.query(ResUser).filter(ResUser.email == user_in.email).first()
     if existing:
         raise HTTPException(status_code=400, detail="Ya existe un usuario con este correo electrónico")

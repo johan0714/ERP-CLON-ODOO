@@ -13,6 +13,7 @@ from typing import Dict, Optional
 
 from sqlalchemy.orm import Session
 
+from backend.app.core.crypto import decrypt_secret
 from backend.app.models.models import AccountMove, DianConfig
 from backend.app.services.invoice_pdf_service import _fmt_cop, build_client_delivery_zip
 
@@ -32,7 +33,7 @@ def test_smtp_connection(config: DianConfig) -> Dict[str, object]:
             server = smtplib.SMTP(config.smtp_host, port, timeout=12)
             if config.smtp_use_tls:
                 server.starttls()
-        server.login(config.smtp_user, config.smtp_password)
+        server.login(config.smtp_user, decrypt_secret(config.smtp_password) or "")
         server.quit()
         return {
             "success": True,
@@ -122,7 +123,7 @@ def send_electronic_invoice_email(
         if config.smtp_use_tls:
             server.starttls()
 
-    server.login(config.smtp_user, config.smtp_password)
+    server.login(config.smtp_user, decrypt_secret(config.smtp_password) or "")
     server.sendmail(config.smtp_user, [to_email], msg.as_string())
     server.quit()
 

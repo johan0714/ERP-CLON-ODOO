@@ -1,6 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
+from backend.app.core.auth import require_admin
 from backend.app.core.database import get_db
 from backend.app.models.models import (
     SaleOrder, SaleOrderLine, ProductProduct, ResPartner,
@@ -234,7 +235,7 @@ def create_invoice_from_order(order_id: int, db: Session = Depends(get_db)):
 
 
 @router.delete("/{order_id}")
-def delete_sales_order(order_id: int, db: Session = Depends(get_db)):
+def delete_sales_order(order_id: int, db: Session = Depends(get_db), _admin=Depends(require_admin)):
     """Elimina un pedido de venta y limpia sus registros relacionados (remisiones y facturas asociadas)."""
     order = db.query(SaleOrder).filter(SaleOrder.id == order_id).first()
     if not order:

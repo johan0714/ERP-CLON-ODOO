@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from '../../api/client';
+import api, { withAuthToken } from '../../api/client';
 import {
   ShieldCheck,
   X,
@@ -547,7 +547,7 @@ export default function DianConfigModal({
                   <div className="w-24 h-16 rounded-xl bg-white border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
                     {dianConfig.has_logo ? (
                       <img
-                        src={`${api.defaults.baseURL}/invoicing/dian/logo?v=${logoVersion}`}
+                        src={withAuthToken(`/invoicing/dian/logo?v=${logoVersion}`)}
                         alt="Logo empresa"
                         className="max-w-full max-h-full object-contain p-1"
                       />

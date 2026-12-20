@@ -1,5 +1,7 @@
-from fastapi import FastAPI
+import os
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from backend.app.core.auth import get_current_user
 from backend.app.core.database import engine, Base, apply_migrations
 from backend.app.models.models import *
 from backend.app.modules.contacts.router import router as contacts_router
@@ -14,34 +16,46 @@ Base.metadata.create_all(bind=engine)
 apply_migrations()
 
 app = FastAPI(
-    title="Odoo Clone ERP API",
-    description="Backend modular para ERP inspirado en Odoo (Ventas, Inventario, Facturación, Contactos)",
-    version="1.0.0"
+    title="Grupo Soluciones ERP API",
+    description="Backend modular para ERP (Ventas, Inventario, Facturación Electrónica DIAN, Contactos)",
+    version="2.5.0"
 )
 
-# Enable CORS for React Frontend
+# CORS restringido a orígenes autorizados (configurable via variable de entorno CORS_ORIGINS)
+default_origins = (
+    "https://erp-odoo-frontend.onrender.com,"
+    "http://localhost:5173,"
+    "http://127.0.0.1:5173,"
+    "http://localhost:4173"
+)
+allowed_origins = [
+    o.strip() for o in os.getenv("CORS_ORIGINS", default_origins).split(",") if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Include module routers
+# Auth router (login público, /me y /users protegidos internamente)
 app.include_router(auth_router, prefix="/api")
-app.include_router(dashboard_router, prefix="/api")
-app.include_router(contacts_router, prefix="/api")
-app.include_router(inventory_router, prefix="/api")
-app.include_router(sales_router, prefix="/api")
-app.include_router(invoicing_router, prefix="/api")
+
+# Módulos protegidos por autenticación JWT
+auth_deps = [Depends(get_current_user)]
+app.include_router(dashboard_router, prefix="/api", dependencies=auth_deps)
+app.include_router(contacts_router, prefix="/api", dependencies=auth_deps)
+app.include_router(inventory_router, prefix="/api", dependencies=auth_deps)
+app.include_router(sales_router, prefix="/api", dependencies=auth_deps)
+app.include_router(invoicing_router, prefix="/api", dependencies=auth_deps)
 
 
 @app.get("/")
 def root():
     return {
         "status": "online",
-        "system": "Odoo Clone ERP API",
-        "version": "1.0.0",
-        "docs_url": "/docs"
+        "system": "Grupo Soluciones ERP API",
+        "version": "2.5.0",
     }

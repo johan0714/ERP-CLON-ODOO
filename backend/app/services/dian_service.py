@@ -31,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
+from backend.app.core.crypto import decrypt_secret
 from backend.app.models.models import AccountMove, DianConfig, DianInvoiceStamp
 
 # Endpoints oficiales Web Services DIAN Colombia
@@ -229,8 +230,10 @@ def _load_or_create_signing_credentials(config: DianConfig) -> Tuple[Any, x509.C
     Retorna: (private_key, certificate, is_signed_real)
     """
     if config.cert_p12_base64:
-        p12_bytes = base64.b64decode(config.cert_p12_base64)
-        pwd_bytes = (config.cert_password or "").encode("utf-8") if config.cert_password else None
+        raw_p12_b64 = decrypt_secret(config.cert_p12_base64)
+        raw_cert_pwd = decrypt_secret(config.cert_password) or ""
+        p12_bytes = base64.b64decode(raw_p12_b64)
+        pwd_bytes = raw_cert_pwd.encode("utf-8") if raw_cert_pwd else None
         private_key, cert, _ = pkcs12.load_key_and_certificates(p12_bytes, pwd_bytes)
         if private_key and cert:
             return private_key, cert, True
@@ -414,7 +417,7 @@ def build_ubl_document(
     nit_emisor, dv_emisor = clean_nit(config.company_nit)
     dv_emisor = config.company_dv or dv_emisor
     software_id = config.software_id or "00000000-0000-0000-0000-000000000000"
-    software_pin = config.software_pin or "12345"
+    software_pin = decrypt_secret(config.software_pin) or "12345"
     sw_security_code = compute_software_security_code(software_id, software_pin, dian_number)
 
     # 1. ext:UBLExtensions
@@ -1231,7 +1234,7 @@ def emit_document_to_dian(db: Session, move: AccountMove) -> DianInvoiceStamp:
             val_tot=float(move.amount_total or 0.0),
             nit_fe=nit_emisor,
             num_adq=cust_nit,
-            software_pin=config.software_pin or "12345",
+            software_pin=decrypt_secret(config.software_pin) or "12345",
             env_code=env_code,
         )
     else:

@@ -1,50 +1,94 @@
+import logging
 import os
 from datetime import datetime, timedelta
 from typing import Optional
+
 import bcrypt
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
+
 from backend.app.core.database import get_db
 
-SECRET_KEY = os.getenv("JWT_SECRET", "super-secret-erp-odoo-jwt-key-2026-cloud")
+logger = logging.getLogger(__name__)
+
+_DEFAULT_SECRET = "super-secret-erp-odoo-jwt-key-2026-cloud"
+SECRET_KEY = os.getenv("JWT_SECRET") or _DEFAULT_SECRET
+if SECRET_KEY == _DEFAULT_SECRET:
+    logger.warning(
+        "JWT_SECRET no está definida en variables de entorno; usando clave de respaldo. "
+        "Configura JWT_SECRET en Render para producción."
+    )
+
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 days
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login")
+# auto_error=False permite aceptar también ?token=<jwt> en descargas directas (PDF/XML/ZIP/Excel)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/login", auto_error=False)
 
 
 def hash_password(password: str) -> str:
-    pwd_bytes = password.encode('utf-8')
+    pwd_bytes = password.encode("utf-8")
     salt = bcrypt.gensalt()
-    return bcrypt.hashpw(pwd_bytes, salt).decode('utf-8')
+    return bcrypt.hashpw(pwd_bytes, salt).decode("utf-8")
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     try:
-        return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
+        return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
     except Exception:
         return False
 
 
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
     to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+    expire = datetime.utcnow() + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def decode_token(token: str) -> dict:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return payload
+        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Token inválido o expirado",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+def get_current_user(
+    header_token: Optional[str] = Depends(oauth2_scheme),
+    query_token: Optional[str] = Query(None, alias="token"),
+    db: Session = Depends(get_db),
+):
+    """Obtiene el usuario autenticado desde header Bearer o query param ?token= (para descargas PDF/XML/Excel)."""
+    from backend.app.models.models import ResUser
+
+    token = header_token or query_token
+    if not token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Autenticación requerida",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    payload = decode_token(token)
+    user_id = payload.get("sub")
+    if not user_id:
+        raise HTTPException(status_code=401, detail="Token no contiene identificador de usuario")
+    user = db.query(ResUser).filter(ResUser.id == int(user_id), ResUser.active == True).first()
+    if not user:
+        raise HTTPException(status_code=401, detail="Usuario no encontrado o inactivo")
+    return user
+
+
+def require_admin(current_user=Depends(get_current_user)):
+    """Exige rol administrador para acciones sensibles (configuración DIAN, certificados, usuarios, borrados críticos)."""
+    if current_user.role != "admin" and current_user.email != "admin@empresa.com":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permiso denegado: esta acción requiere rol Administrador.",
+        )
+    return current_user

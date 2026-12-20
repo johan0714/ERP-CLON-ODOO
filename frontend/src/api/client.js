@@ -31,4 +31,34 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Si el token expira o es inválido (401 fuera de /auth/login), limpiar sesión y volver al login
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const reqUrl = error.config?.url || '';
+    if (error.response?.status === 401 && !reqUrl.includes('/auth/login')) {
+      localStorage.removeItem('erp_token');
+      localStorage.removeItem('erp_user');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('erp:unauthorized'));
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+/**
+ * Adjunta el token JWT como query param ?token= para enlaces directos de descarga/impresión
+ * (PDF, XML, ZIP, Tirilla 80mm, Excel, Logo, QR) que el navegador abre sin header Authorization.
+ */
+export function withAuthToken(pathOrUrl) {
+  const token = localStorage.getItem('erp_token');
+  const full = pathOrUrl.startsWith('http')
+    ? pathOrUrl
+    : `${api.defaults.baseURL}${pathOrUrl.startsWith('/') ? '' : '/'}${pathOrUrl}`;
+  if (!token) return full;
+  const sep = full.includes('?') ? '&' : '?';
+  return `${full}${sep}token=${encodeURIComponent(token)}`;
+}
+
 export default api;
