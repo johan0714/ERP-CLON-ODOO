@@ -314,12 +314,22 @@ export default function InventoryView({ subView = 'products', initialStockFilter
 
       <div className="flex-1 overflow-auto p-5">
         {loading ? (
-          <div className="text-center py-12 text-slate-400">Cargando catálogo e inventario...</div>
+          <div className="erp-card p-4 space-y-3" aria-busy="true" aria-label="Cargando inventario">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div key={n} className="grid grid-cols-12 gap-3 items-center py-2 border-b border-slate-100 last:border-0">
+                <div className="col-span-2 h-4 rounded erp-skeleton" />
+                <div className="col-span-4 h-4 rounded erp-skeleton" />
+                <div className="col-span-2 h-5 rounded-full erp-skeleton" />
+                <div className="col-span-2 h-4 rounded erp-skeleton" />
+                <div className="col-span-2 h-5 rounded erp-skeleton" />
+              </div>
+            ))}
+          </div>
         ) : currentTab === 'products' ? (
           /* VISTA PRODUCTOS */
           <div className="space-y-4">
-            {/* Barra de Filtros de Stock */}
-            <div className="bg-white border border-slate-200 rounded-xl px-3 py-2.5 shadow-2xs flex flex-wrap items-center justify-between gap-2 text-xs">
+            {/* Barra de filtros de stock */}
+            <div className="erp-card px-3 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-slate-500 font-semibold pr-1">Stock:</span>
                 {[
@@ -363,11 +373,11 @@ export default function InventoryView({ subView = 'products', initialStockFilter
             </div>
 
             {filteredProducts.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 py-12 px-4 text-center text-sm text-slate-500">
+              <div className="erp-card py-12 px-4 text-center text-sm text-slate-500">
                 No hay referencias que coincidan con el filtro seleccionado.
               </div>
             ) : viewMode === 'kanban' ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
               {filteredProducts.map((p) => {
                 const isOutOfStock = p.qty_available <= 0;
                 const isLowStock = p.qty_available > 0 && p.qty_available <= 5;
@@ -375,7 +385,7 @@ export default function InventoryView({ subView = 'products', initialStockFilter
                 return (
                   <div
                     key={p.id}
-                    className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between group"
+                    className="erp-card p-4 hover:border-slate-300 transition-colors flex flex-col justify-between group"
                   >
                     <div>
                       <div className="flex items-start justify-between">
@@ -467,17 +477,17 @@ export default function InventoryView({ subView = 'products', initialStockFilter
               })}
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+            <div className="erp-card overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-semibold">
                   <tr>
                     <th className="py-3 px-4">Referencia</th>
-                    <th className="py-3 px-4">Producto / Filtro</th>
+                    <th className="py-3 px-4">Producto / filtro</th>
                     <th className="py-3 px-4">Presentación</th>
-                    <th className="py-3 px-4 text-center">IVA Defecto</th>
-                    <th className="py-3 px-4 text-right">Precio Venta</th>
-                    <th className="py-3 px-4 text-right">Coste</th>
-                    <th className="py-3 px-4 text-right">Stock Disponible</th>
+                    <th className="py-3 px-4 text-center">IVA defecto</th>
+                    <th className="py-3 px-4 text-right">Precio venta</th>
+                    <th className="py-3 px-4 text-right">Costo</th>
+                    <th className="py-3 px-4 text-right">Stock disponible</th>
                     <th className="py-3 px-4 text-center">Acciones</th>
                   </tr>
                 </thead>
@@ -557,14 +567,14 @@ export default function InventoryView({ subView = 'products', initialStockFilter
           </div>
         ) : (
           /* VISTA REMISIONES / PICKINGS */
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-            <table className="w-full min-w-[650px] text-left text-sm">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+          <div className="erp-card overflow-x-auto">
+            <table className="w-full min-w-[650px] text-left text-xs">
+              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-semibold">
                 <tr>
-                  <th className="py-3 px-4">Nº Remisión</th>
-                  <th className="py-3 px-4">Contacto / Destinatario</th>
-                  <th className="py-3 px-4">Documento Origen</th>
-                  <th className="py-3 px-4">Fecha Prevista</th>
+                  <th className="py-3 px-4">N° remisión</th>
+                  <th className="py-3 px-4">Contacto / destinatario</th>
+                  <th className="py-3 px-4">Documento origen</th>
+                  <th className="py-3 px-4">Fecha prevista</th>
                   <th className="py-3 px-4">Estado</th>
                   <th className="py-3 px-4 text-right">Acción</th>
                 </tr>

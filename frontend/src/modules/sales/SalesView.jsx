@@ -950,32 +950,40 @@ export default function SalesView({
               totalCount={visibleOrders.length}
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">
-                  Total Cotizado {dateFilter.mode !== 'all' ? `· ${getDateFilterLabel(dateFilter)}` : ''}
+            {/* Banda resumen plana dividida por líneas de 1px */}
+            <div className="erp-card overflow-hidden grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+              <div className="p-4">
+                <span className="text-xs font-medium text-slate-500">
+                  Total cotizado{dateFilter.mode !== 'all' ? ` (${getDateFilterLabel(dateFilter)})` : ''}
                 </span>
-                <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(periodSummary.total)}</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                  {formatCOP(periodSummary.total)}
+                </div>
               </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">Base Imponible / IVA</span>
-                <div className="text-base font-black text-slate-800 mt-1 tabular-nums">{formatCOP(periodSummary.untaxed)}</div>
-                <div className="text-[11px] text-slate-500 tabular-nums">IVA: {formatCOP(periodSummary.tax)}</div>
+              <div className="p-4">
+                <span className="text-xs font-medium text-slate-500">Base sin IVA</span>
+                <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                  {formatCOP(periodSummary.untaxed)}
+                </div>
+                <div className="text-[11px] text-slate-500 tabular-nums mt-0.5">IVA: {formatCOP(periodSummary.tax)}</div>
               </div>
-              <div className="bg-white rounded-2xl border border-sky-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-sky-600">Cotizaciones Pendientes</span>
-                <div className="text-xl font-black text-sky-700 mt-1 tabular-nums">{periodSummary.count}</div>
+              <div className="p-4">
+                <span className="text-xs font-medium text-slate-500">Cotizaciones abiertas</span>
+                <div className="text-2xl font-bold text-blue-700 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                  {periodSummary.count}
+                </div>
+                <div className="text-[11px] text-slate-500 mt-0.5">Pendientes de aprobación</div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full min-w-[640px] text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+            <div className="erp-card overflow-x-auto">
+              <table className="w-full min-w-[640px] text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-semibold">
                   <tr>
-                    <th className="py-3 px-4">N° Cotización</th>
+                    <th className="py-3 px-4">N° cotización</th>
                     <th className="py-3 px-4">Cliente</th>
                     <th className="py-3 px-4">Fecha</th>
-                    <th className="py-3 px-4 text-right">Total Cotizado</th>
+                    <th className="py-3 px-4 text-right">Total cotizado</th>
                     <th className="py-3 px-4 text-center">Estado</th>
                     <th className="py-3 px-4 text-center">Acciones</th>
                   </tr>
@@ -1056,41 +1064,54 @@ export default function SalesView({
               totalCount={visibleOrders.length}
             />
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">
-                  Total Vendido {dateFilter.mode !== 'all' ? `· ${getDateFilterLabel(dateFilter)}` : ''}
+            {/* Banda resumen plana dividida por líneas de 1px */}
+            <div className="erp-card overflow-hidden grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+              <div className="p-4">
+                <span className="text-xs font-medium text-slate-500">
+                  Total vendido{dateFilter.mode !== 'all' ? ` (${getDateFilterLabel(dateFilter)})` : ''}
                 </span>
-                <div className="text-xl font-black text-slate-900 mt-1 tabular-nums">{formatCOP(periodSummary.total)}</div>
+                <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                  {formatCOP(periodSummary.total)}
+                </div>
                 <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
-                  {periodSummary.count} {periodSummary.count === 1 ? 'pedido' : 'pedidos'} · IVA {formatCOP(periodSummary.tax)}
+                  {periodSummary.count} {periodSummary.count === 1 ? 'pedido' : 'pedidos'}, IVA {formatCOP(periodSummary.tax)}
                 </div>
               </div>
-              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-slate-400">Base Imponible</span>
-                <div className="text-xl font-black text-slate-800 mt-1 tabular-nums">{formatCOP(periodSummary.untaxed)}</div>
+              <div className="p-4">
+                <span className="text-xs font-medium text-slate-500">Base sin IVA</span>
+                <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                  {formatCOP(periodSummary.untaxed)}
+                </div>
               </div>
-              <div className="bg-white rounded-2xl border border-blue-200 p-4 shadow-2xs">
-                <span className="text-[11px] font-bold uppercase text-blue-600">Pendientes del Periodo</span>
-                <div className="text-sm font-bold text-slate-800 mt-1.5 space-y-0.5 tabular-nums">
+              <div className="p-4">
+                <span className="text-xs font-medium text-slate-500">Pendientes del periodo</span>
+                <div className="flex items-baseline gap-4 mt-1.5 tabular-nums">
                   <div>
-                    <span className="text-blue-700 font-black">{periodSummary.pendingInvoice}</span> por facturar ·{' '}
-                    <span className="text-amber-700 font-black">{periodSummary.pendingDelivery}</span> por entregar
+                    <span className="text-2xl font-bold text-blue-700" style={{ fontFamily: 'var(--font-display)' }}>
+                      {periodSummary.pendingInvoice}
+                    </span>
+                    <span className="text-xs text-slate-500 ml-1.5">por facturar</span>
+                  </div>
+                  <div>
+                    <span className="text-2xl font-bold text-amber-700" style={{ fontFamily: 'var(--font-display)' }}>
+                      {periodSummary.pendingDelivery}
+                    </span>
+                    <span className="text-xs text-slate-500 ml-1.5">por entregar</span>
                   </div>
                 </div>
               </div>
             </div>
 
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-2xs">
-              <table className="w-full min-w-[700px] text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase font-semibold">
+            <div className="erp-card overflow-x-auto">
+              <table className="w-full min-w-[700px] text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] font-semibold">
                   <tr>
-                    <th className="py-3 px-4">N° Pedido</th>
+                    <th className="py-3 px-4">N° pedido</th>
                     <th className="py-3 px-4">Cliente</th>
                     <th className="py-3 px-4">Fecha</th>
                     <th className="py-3 px-4 text-right">Total</th>
-                    <th className="py-3 px-4 text-center">Estado Entrega</th>
-                    <th className="py-3 px-4 text-center">Estado Factura</th>
+                    <th className="py-3 px-4 text-center">Entrega</th>
+                    <th className="py-3 px-4 text-center">Factura</th>
                     <th className="py-3 px-4 text-center">Acciones</th>
                   </tr>
                 </thead>
