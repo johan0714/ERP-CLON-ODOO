@@ -2,30 +2,35 @@ import React, { useState } from 'react';
 import api from '../../api/client';
 import { ShieldCheck, UserCheck, Lock, Mail, Eye, EyeOff, MapPin, AlertCircle, RefreshCw } from 'lucide-react';
 
-function BrandOilEmblem({ className = 'w-9 h-9' }) {
+function BrandMarkGS() {
   return (
-    <svg
-      viewBox="0 0 40 40"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className={className}
+    <div
+      className="w-11 h-11 rounded-lg shrink-0 flex items-center justify-center border border-slate-400/30"
+      style={{
+        background: 'linear-gradient(135deg, #1d4ed8 0%, #0c1a35 58%, #047857 100%)',
+      }}
       aria-hidden="true"
     >
-      <rect x="2" y="2" width="36" height="36" rx="8" stroke="currentColor" strokeWidth="1.75" opacity="0.28" />
-      <path
-        d="M20 7.5C20 7.5 11.5 18.2 11.5 24.2C11.5 28.9 15.3 32.5 20 32.5C24.7 32.5 28.5 28.9 28.5 24.2C28.5 18.2 20 7.5 20 7.5Z"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M15.8 24.5C15.8 26.8 17.6 28.5 20 28.5"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        opacity="0.9"
-      />
-    </svg>
+      <svg viewBox="0 0 32 32" className="w-7 h-7" fill="none">
+        <path
+          d="M16 3L27 9.2V22.8L16 29L5 22.8V9.2L16 3Z"
+          stroke="rgba(255,255,255,0.25)"
+          strokeWidth="1.2"
+        />
+        <text
+          x="16"
+          y="20.5"
+          textAnchor="middle"
+          fill="#FFFFFF"
+          fontSize="13.5"
+          fontWeight="800"
+          fontFamily="Barlow, system-ui, sans-serif"
+          letterSpacing="-0.6"
+        >
+          GS
+        </text>
+      </svg>
+    </div>
   );
 }
 
@@ -74,14 +79,17 @@ export default function LoginView({ onLoginSuccess }) {
       className="min-h-screen flex flex-col lg:flex-row bg-white"
       style={{ fontFamily: 'var(--font-body)' }}
     >
-      {/* Left Industrial Brand Panel — Graphite Steel & Viscosity Amber */}
+      {/* Panel de marca Acero Marino (coherente con la barra lateral del ERP) */}
       <aside
-        className="relative lg:w-[54%] bg-[#111820] text-slate-100 px-6 py-8 sm:px-12 lg:px-16 lg:py-12 flex flex-col justify-between overflow-hidden"
+        className="relative lg:w-[52%] text-slate-100 px-6 py-8 sm:px-12 lg:px-16 lg:py-12 flex flex-col justify-between overflow-hidden"
+        style={{
+          background: 'linear-gradient(165deg, #0f172a 0%, #0c1a35 58%, #091326 100%)',
+        }}
         aria-label="Identidad corporativa Grupo Soluciones Colombia"
       >
-        {/* Subtle technical viscosity contour lines (automotive lubricant motif) */}
+        {/* Líneas técnicas sutiles (plano industrial / contabilidad fiscal) */}
         <svg
-          className="absolute inset-0 w-full h-full pointer-events-none opacity-25"
+          className="absolute inset-0 w-full h-full pointer-events-none opacity-20"
           viewBox="0 0 800 900"
           fill="none"
           preserveAspectRatio="xMidYMid slice"
@@ -89,77 +97,66 @@ export default function LoginView({ onLoginSuccess }) {
         >
           <path
             d="M-80 620 C 140 520, 260 710, 480 610 C 660 528, 740 390, 880 340"
-            stroke="#c87a19"
-            strokeWidth="1.5"
+            stroke="#10b981"
+            strokeWidth="1.4"
           />
           <path
-            d="M-80 665 C 150 565, 275 755, 495 655 C 675 573, 755 435, 895 385"
-            stroke="#c87a19"
-            strokeWidth="1"
-            opacity="0.65"
+            d="M-80 675 C 150 575, 275 765, 495 665 C 675 583, 755 445, 895 395"
+            stroke="#3b82f6"
+            strokeWidth="1.1"
+            opacity="0.7"
           />
           <path
-            d="M-80 710 C 160 610, 290 800, 510 700 C 690 618, 770 480, 910 430"
+            d="M-80 730 C 160 630, 290 820, 510 720 C 690 638, 770 500, 910 450"
             stroke="#64748b"
-            strokeWidth="1"
-            opacity="0.5"
-          />
-          <path
-            d="M-80 755 C 170 655, 305 845, 525 745 C 705 663, 785 525, 925 475"
-            stroke="#475569"
             strokeWidth="0.9"
-            opacity="0.4"
+            opacity="0.45"
           />
           <circle cx="640" cy="180" r="140" stroke="#334155" strokeWidth="1" strokeDasharray="4 8" />
-          <circle cx="640" cy="180" r="210" stroke="#1e293b" strokeWidth="1" />
-          <circle cx="640" cy="180" r="6" fill="#c87a19" />
-          <line x1="640" y1="40" x2="640" y2="320" stroke="#1e293b" strokeWidth="1" />
-          <line x1="500" y1="180" x2="780" y2="180" stroke="#1e293b" strokeWidth="1" />
+          <circle cx="640" cy="180" r="6" fill="#10b981" />
         </svg>
 
-        {/* Top Mark */}
+        {/* Marca superior */}
         <div className="relative z-10 flex items-center gap-3.5">
-          <div className="text-[#c87a19] shrink-0">
-            <BrandOilEmblem className="w-10 h-10" />
-          </div>
+          <BrandMarkGS />
           <div>
             <p
               className="text-lg font-bold tracking-tight text-white leading-tight"
               style={{ fontFamily: 'var(--font-display)' }}
             >
-              Grupo Soluciones Colombia
+              Grupo Soluciones
             </p>
-            <p className="text-xs text-slate-400">
-              Lubricantes, aceites y filtros automotrices e industriales
+            <p className="text-xs text-emerald-400/90 font-medium">
+              Lubricantes, filtros y facturación DIAN
             </p>
           </div>
         </div>
 
-        {/* Editorial Headline — single strong focal point */}
+        {/* Titular editorial único */}
         <div className="relative z-10 my-8 lg:my-0 max-w-lg">
-          <div className="w-10 h-[3px] bg-[#c87a19] mb-6" aria-hidden="true" />
+          <div className="w-10 h-[3px] bg-emerald-500 mb-6" aria-hidden="true" />
           <h1
-            className="text-3xl sm:text-4xl lg:text-[46px] font-bold text-white leading-[1.08] tracking-tight"
+            className="text-3xl sm:text-4xl lg:text-[44px] font-bold text-white leading-[1.08] tracking-tight"
             style={{ fontFamily: 'var(--font-display)' }}
           >
             Control operativo desde el almacén hasta la factura DIAN
           </h1>
           <p className="mt-4 text-sm sm:text-base text-slate-300 leading-relaxed max-w-md">
-            Pedidos, rotación de inventario, cartera y facturación electrónica integrados para las sedes de Santander.
+            Pedidos, inventario, cartera y facturación electrónica en un solo espacio para las sedes de Santander.
           </p>
         </div>
 
-        {/* Bottom Sede Strip (clean hairline, no generic cards) */}
+        {/* Pie de sedes */}
         <div className="relative z-10 pt-5 border-t border-slate-700/70 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
           <div className="flex items-start gap-2.5">
-            <MapPin className="w-4 h-4 text-[#c87a19] shrink-0 mt-0.5" />
+            <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-white">Bucaramanga</p>
               <p className="text-slate-400">Gerencia y facturación</p>
             </div>
           </div>
           <div className="flex items-start gap-2.5">
-            <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+            <MapPin className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-white">El Centro, Barrancabermeja</p>
               <p className="text-slate-400">Almacén y despacho</p>
@@ -261,9 +258,9 @@ export default function LoginView({ onLoginSuccess }) {
             <button
               type="submit"
               disabled={loading}
-              className="w-full mt-2 py-2.5 px-4 bg-[#111820] hover:bg-[#1c2836] disabled:opacity-70 text-white rounded-lg font-semibold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 border-b-2 border-[#c87a19]"
+              className="w-full mt-2 py-2.5 px-4 bg-[#1d4ed8] hover:bg-[#1e40af] disabled:opacity-70 text-white rounded-lg font-semibold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
-              {loading && <RefreshCw className="w-4 h-4 animate-spin text-[#c87a19]" />}
+              {loading && <RefreshCw className="w-4 h-4 animate-spin text-white" />}
               <span>{loading ? 'Verificando acceso...' : 'Entrar al sistema'}</span>
             </button>
           </form>
@@ -279,10 +276,10 @@ export default function LoginView({ onLoginSuccess }) {
                 type="button"
                 disabled={loading}
                 onClick={() => handleLogin(null, 'admin@empresa.com', 'admin123')}
-                className="p-3 bg-white border border-[#d8dfe8] border-l-[3px] border-l-[#c87a19] rounded-lg hover:bg-[#fdf4e7]/50 hover:border-[#c87a19] transition-colors text-left cursor-pointer disabled:opacity-60"
+                className="p-3 bg-white border border-[#dde3ec] border-l-[3px] border-l-[#047857] rounded-lg hover:bg-emerald-50/40 hover:border-emerald-300 transition-colors text-left cursor-pointer disabled:opacity-60"
               >
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111820]">
-                  <ShieldCheck className="w-4 h-4 text-[#c87a19] shrink-0" />
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0f172a]">
+                  <ShieldCheck className="w-4 h-4 text-[#047857] shrink-0" />
                   <span>Administrador</span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">Gerencia, Bucaramanga</div>
@@ -292,10 +289,10 @@ export default function LoginView({ onLoginSuccess }) {
                 type="button"
                 disabled={loading}
                 onClick={() => handleLogin(null, 'empleado@empresa.com', 'empleado123')}
-                className="p-3 bg-white border border-[#d8dfe8] border-l-[3px] border-l-[#1c2836] rounded-lg hover:bg-slate-100/70 hover:border-[#1c2836] transition-colors text-left cursor-pointer disabled:opacity-60"
+                className="p-3 bg-white border border-[#dde3ec] border-l-[3px] border-l-[#1d4ed8] rounded-lg hover:bg-blue-50/40 hover:border-blue-300 transition-colors text-left cursor-pointer disabled:opacity-60"
               >
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#111820]">
-                  <UserCheck className="w-4 h-4 text-[#1c2836] shrink-0" />
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#0f172a]">
+                  <UserCheck className="w-4 h-4 text-[#1d4ed8] shrink-0" />
                   <span>Usuario</span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">Almacén, El Centro</div>

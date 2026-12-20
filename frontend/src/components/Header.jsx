@@ -164,8 +164,8 @@ export default function Header({
         {/* Right: Discreet Currency text, Status dot, Sede selector, Notifications & User profile */}
         <div className="flex items-center space-x-2">
           {/* Discreet Currency/Tax reference text (no pill) */}
-          <span className="hidden xl:inline text-[11px] text-slate-400 font-medium pr-1 tabular-nums">
-            COP · IVA 19%/0%
+          <span className="hidden xl:inline text-[11px] text-slate-500 font-medium pr-1 tabular-nums">
+            COP (IVA 0% / 19%)
           </span>
 
           {/* Connection / Sync indicator as small colored dot with tooltip */}
@@ -230,53 +230,45 @@ export default function Header({
             </button>
 
             {userMenuOpen && (
-              <div className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-xl border border-slate-100 py-2 z-50 text-xs">
-                <div className="px-4 py-3 border-b border-slate-100">
-                  <p className="font-bold text-slate-800 truncate">{displayName}</p>
+              <div className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-50 text-xs">
+                <div className="px-3.5 py-2.5 border-b border-slate-100">
+                  <p className="font-semibold text-slate-900 truncate">{displayName}</p>
                   <p className="text-[11px] text-slate-500 truncate">{currentUser?.email}</p>
-                  <div className="mt-1.5 flex items-center space-x-1.5">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                      {currentUser?.role === 'admin' ? 'Administrador' : 'Operaciones'}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                      Activo
-                    </span>
-                  </div>
                 </div>
 
-                <div className="px-2 py-1.5">
+                <div className="px-1.5 py-1.5 space-y-0.5">
                   <button
                     onClick={() => {
                       setUserMenuOpen(false);
                       setCityModalOpen(true);
                     }}
-                    className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-50 font-medium transition cursor-pointer"
+                    className="w-full flex items-center space-x-2.5 px-2.5 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium transition cursor-pointer"
                   >
-                    <MapPin className="w-4 h-4 text-blue-600" />
-                    <span>Cambiar Sede Activa</span>
+                    <MapPin className="w-4 h-4 text-slate-500" />
+                    <span>Cambiar sede</span>
                   </button>
                   <button
                     onClick={() => {
                       setUserMenuOpen(false);
                       onNavigateHome();
                     }}
-                    className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-slate-700 hover:bg-slate-50 font-medium transition cursor-pointer"
+                    className="w-full flex items-center space-x-2.5 px-2.5 py-2 rounded-lg text-slate-700 hover:bg-slate-100 font-medium transition cursor-pointer"
                   >
                     <Home className="w-4 h-4 text-slate-500" />
-                    <span>Ir al Tablero Principal</span>
+                    <span>Ir al tablero</span>
                   </button>
                 </div>
 
-                <div className="border-t border-slate-100 pt-1.5 px-2">
+                <div className="border-t border-slate-100 pt-1 px-1.5">
                   <button
                     onClick={() => {
                       setUserMenuOpen(false);
                       onLogout();
                     }}
-                    className="w-full flex items-center space-x-2.5 px-3 py-2 rounded-xl text-rose-600 hover:bg-rose-50 font-semibold transition cursor-pointer"
+                    className="w-full flex items-center space-x-2.5 px-2.5 py-2 rounded-lg text-rose-700 hover:bg-rose-50 font-semibold transition cursor-pointer"
                   >
                     <LogOut className="w-4 h-4" />
-                    <span>Cerrar Sesión</span>
+                    <span>Cerrar sesión</span>
                   </button>
                 </div>
               </div>
@@ -287,15 +279,15 @@ export default function Header({
 
       {/* Sede Selection Modal */}
       {cityModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fadeIn">
-          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-100 p-6 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <div className="flex items-center space-x-2">
-                <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+        <div className="fixed inset-0 bg-slate-950/60 flex items-center justify-center p-4 z-50">
+          <div className="bg-white rounded-xl max-w-md w-full shadow-xl border border-slate-200 p-5 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+              <div className="flex items-center space-x-2.5">
+                <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
                   <MapPin className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-slate-900 text-sm">Cambiar Sede de Operación</h3>
+                  <h3 className="font-bold text-slate-900 text-sm">Cambiar sede de operación</h3>
                   <p className="text-[11px] text-slate-500">Grupo Soluciones Colombia</p>
                 </div>
               </div>
