@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
+import ImportExcelModal from '../../components/ImportExcelModal';
 import { formatCOP } from '../../utils/format';
 import useAutoSync from '../../hooks/useAutoSync';
-import { Package, Truck, CheckCircle2, Clock, Plus, X, AlertTriangle, Pencil, Trash2, Edit3, Save, Layers } from 'lucide-react';
+import { Package, Truck, CheckCircle2, Clock, Plus, X, AlertTriangle, Pencil, Trash2, Edit3, Save, Layers, FileSpreadsheet } from 'lucide-react';
 
 export function getPresentationBadge(uomName) {
   if (!uomName) return { label: 'Unidad', color: 'bg-slate-100 text-slate-700 border-slate-200', icon: '⚙️' };
@@ -65,6 +66,7 @@ export default function InventoryView({ subView = 'products', initialStockFilter
     description: '',
   });
   const [classifyingTax, setClassifyingTax] = useState(false);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   // Modal Picking Details
   const [selectedPicking, setSelectedPicking] = useState(null);
@@ -280,15 +282,26 @@ export default function InventoryView({ subView = 'products', initialStockFilter
         extraButtons={
           <div className="flex flex-wrap items-center gap-2">
             {currentTab === 'products' && (
-              <button
-                type="button"
-                onClick={handleAutoClassifyTax}
-                disabled={classifyingTax}
-                title="Marcar automáticamente lubricantes en 0% Sin IVA y filtros/servicios en 19% IVA"
-                className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer disabled:opacity-50"
-              >
-                {classifyingTax ? 'Clasificando...' : 'Auto-IVA: Lubricantes 0%'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setImportModalOpen(true)}
+                  title="Importar catálogo e inventario desde Excel (.xlsx) o CSV"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100 text-xs font-semibold transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-blue-700" />
+                  <span>Importar Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleAutoClassifyTax}
+                  disabled={classifyingTax}
+                  title="Marcar automáticamente lubricantes en 0% Sin IVA y filtros/servicios en 19% IVA"
+                  className="px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                >
+                  {classifyingTax ? 'Clasificando...' : 'Auto-IVA: Lubricantes 0%'}
+                </button>
+              </>
             )}
             <div className="flex items-center space-x-1 bg-slate-200/80 p-0.5 rounded-lg text-xs font-semibold">
               <button
@@ -997,6 +1010,17 @@ export default function InventoryView({ subView = 'products', initialStockFilter
           </div>
         </div>
       )}
+
+      <ImportExcelModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        title="Importar productos e inventario"
+        description="Carga referencias desde Excel o CSV con detección automática de IVA 0% en lubricantes"
+        templatePath="/inventory/products/import-template"
+        uploadPath="/inventory/products/import"
+        columnsHint="Código, Nombre, Presentación, Precio Venta, Costo, IVA, Stock, Tipo, Descripción"
+        onImported={() => fetchProducts()}
+      />
     </div>
   );
 }

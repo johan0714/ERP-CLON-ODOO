@@ -1,9 +1,14 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
+from backend.app.core.auth import require_admin
 from backend.app.core.database import get_db
 from backend.app.models.models import ResPartner
 from backend.app.schemas.schemas import PartnerCreate, PartnerOut
+from backend.app.services.import_service import (
+    build_contacts_template_xlsx,
+    import_contacts_from_file,
+)
 
 router = APIRouter(prefix="/contacts", tags=["Contactos"])
 
@@ -23,6 +28,35 @@ def list_partners(
     if is_supplier is not None:
         query = query.filter(ResPartner.is_supplier == is_supplier)
     return query.order_by(ResPartner.name.asc()).all()
+
+
+@router.get("/import-template")
+def download_contacts_import_template():
+    """Descarga una plantilla Excel (.xlsx) lista para importar clientes y proveedores."""
+    content = build_contacts_template_xlsx()
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Plantilla_Contactos_ERP.xlsx"'},
+    )
+
+
+@router.post("/import")
+async def import_contacts(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+):
+    """Importa clientes y proveedores masivamente desde Excel (.xlsx) o CSV (.csv)."""
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="El archivo está vacío.")
+    try:
+        return import_contacts_from_file(db, file_bytes, file.filename or "contactos.xlsx")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error procesando archivo: {str(e)}")
 
 
 @router.get("/{partner_id}", response_model=PartnerOut)

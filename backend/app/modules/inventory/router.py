@@ -1,11 +1,16 @@
 from datetime import datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from backend.app.core.auth import require_admin
 from backend.app.core.database import get_db
 from backend.app.models.models import ProductProduct, StockPicking, StockMove, SaleOrder, IrSequence
 from backend.app.schemas.schemas import ProductCreate, ProductOut, StockPickingOut
+from backend.app.services.import_service import (
+    build_products_template_xlsx,
+    import_products_from_file,
+)
 
 router = APIRouter(prefix="/inventory", tags=["Inventario"])
 
@@ -44,6 +49,35 @@ def list_products(
             ProductProduct.default_code.ilike(f"%{search}%")
         )
     return query.order_by(ProductProduct.name.asc()).all()
+
+
+@router.get("/products/import-template")
+def download_products_import_template():
+    """Descarga una plantilla Excel (.xlsx) lista para importar productos e inventario."""
+    content = build_products_template_xlsx()
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Plantilla_Productos_ERP.xlsx"'},
+    )
+
+
+@router.post("/products/import")
+async def import_products(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+):
+    """Importa productos e inventario masivamente desde Excel (.xlsx) o CSV (.csv)."""
+    file_bytes = await file.read()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="El archivo está vacío.")
+    try:
+        return import_products_from_file(db, file_bytes, file.filename or "productos.xlsx")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error procesando archivo: {str(e)}")
 
 
 @router.get("/products/{product_id}", response_model=ProductOut)

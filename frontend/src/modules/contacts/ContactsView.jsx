@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
+import ImportExcelModal from '../../components/ImportExcelModal';
 import useAutoSync from '../../hooks/useAutoSync';
 import {
   Mail,
@@ -12,6 +13,7 @@ import {
   SearchX,
   Building2,
   UserRound,
+  FileSpreadsheet,
 } from 'lucide-react';
 
 function getInitials(name = '') {
@@ -28,6 +30,7 @@ export default function ContactsView({ subView = 'all', onHome }) {
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [entityFilter, setEntityFilter] = useState('all'); // all | company | person
   const [viewMode, setViewMode] = useState('kanban');
   const [modalOpen, setModalOpen] = useState(false);
@@ -175,6 +178,17 @@ export default function ContactsView({ subView = 'all', onHome }) {
         onSearchChange={setSearchTerm}
         viewMode={viewMode}
         onViewModeChange={setViewMode}
+        extraButtons={
+          <button
+            type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold transition cursor-pointer"
+            title="Importar clientes o proveedores desde Excel (.xlsx) o CSV"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+            <span>Importar Excel</span>
+          </button>
+        }
       />
 
       {/* Quiet hairline summary & entity filter strip */}
@@ -661,7 +675,7 @@ export default function ContactsView({ subView = 'all', onHome }) {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 rounded-lg bg-[#111820] hover:bg-[#1c2836] disabled:opacity-65 text-white text-xs font-semibold cursor-pointer border-b-2 border-[#c87a19]"
+                  className="px-4 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 disabled:opacity-65 text-white text-xs font-semibold cursor-pointer"
                 >
                   {saving ? 'Guardando...' : 'Guardar contacto'}
                 </button>
@@ -670,6 +684,17 @@ export default function ContactsView({ subView = 'all', onHome }) {
           </div>
         </div>
       )}
+
+      <ImportExcelModal
+        open={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        title="Importar clientes y proveedores"
+        description="Carga contactos desde Siigo, Alegra, Excel o CSV"
+        templatePath="/contacts/import-template"
+        uploadPath="/contacts/import"
+        columnsHint="Nombre, NIT, Correo, Teléfono, Dirección, Ciudad, Es Empresa, Es Cliente, Es Proveedor"
+        onImported={() => fetchContacts()}
+      />
     </div>
   );
 }
