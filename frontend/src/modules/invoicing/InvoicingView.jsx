@@ -284,6 +284,11 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [copiedCufe, setCopiedCufe] = useState(false);
 
+  // Filtros en línea por columna (Facturas)
+  const [colDocFilter, setColDocFilter] = useState('');
+  const [colClientFilter, setColClientFilter] = useState('');
+  const [colDianFilter, setColDianFilter] = useState('all'); // all | accepted | pending | rejected
+
   useEffect(() => {
     setSection(subView || 'invoices');
     setSelectedInvoice(null);
@@ -597,9 +602,27 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
           inv.partner?.vat?.toLowerCase().includes(q);
         if (!match) return false;
       }
+      if (colDocFilter.trim()) {
+        const q = colDocFilter.toLowerCase();
+        const matchDoc =
+          inv.name?.toLowerCase().includes(q) ||
+          inv.dian_stamp?.dian_number?.toLowerCase().includes(q) ||
+          inv.dian_stamp?.cufe?.toLowerCase().includes(q);
+        if (!matchDoc) return false;
+      }
+      if (colClientFilter.trim()) {
+        const q = colClientFilter.toLowerCase();
+        const matchClient =
+          inv.partner?.name?.toLowerCase().includes(q) ||
+          inv.partner?.vat?.toLowerCase().includes(q);
+        if (!matchClient) return false;
+      }
+      if (colDianFilter === 'accepted' && inv.dian_stamp?.status !== 'accepted') return false;
+      if (colDianFilter === 'rejected' && inv.dian_stamp?.status !== 'rejected') return false;
+      if (colDianFilter === 'pending' && (inv.dian_stamp?.status === 'accepted' || inv.dian_stamp?.status === 'rejected')) return false;
       return true;
     });
-  }, [invoicesByDate, typeFilter, statusChipFilter, searchTerm]);
+  }, [invoicesByDate, typeFilter, statusChipFilter, searchTerm, colDocFilter, colClientFilter, colDianFilter]);
 
   const kpis = useMemo(() => {
     const onlySales = invoicesByDate.filter((i) => i.move_type === 'out_invoice');
@@ -1672,16 +1695,78 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                 {/* Vista Tabla Escritorio */}
                 <div className="hidden md:block erp-card overflow-x-auto">
                   <table className="w-full min-w-[920px] text-left text-xs">
-                    <thead className="bg-slate-50/90 border-b border-slate-200 text-slate-600 text-[11px] uppercase font-bold tracking-wide">
-                      <tr>
-                        <th className="py-3 px-4">Documento / CUFE</th>
-                        <th className="py-3 px-3">Tipo</th>
-                        <th className="py-3 px-3">Cliente</th>
-                        <th className="py-3 px-3">Fecha</th>
-                        <th className="py-3 px-3 text-center">Estado DIAN</th>
-                        <th className="py-3 px-3 text-right">Total</th>
-                        <th className="py-3 px-3 min-w-[155px]">Estado de cobro</th>
-                        <th className="py-3 px-3 text-center">Acciones rápidas</th>
+                    <thead className="bg-white border-b border-slate-200">
+                      <tr className="text-slate-600 text-[11px] font-semibold">
+                        <th className="pt-3 pb-1.5 px-4">Documento / CUFE</th>
+                        <th className="pt-3 pb-1.5 px-3">Tipo</th>
+                        <th className="pt-3 pb-1.5 px-3">Cliente</th>
+                        <th className="pt-3 pb-1.5 px-3">Fecha</th>
+                        <th className="pt-3 pb-1.5 px-3 text-center">Estado DIAN</th>
+                        <th className="pt-3 pb-1.5 px-3 text-right">Total</th>
+                        <th className="pt-3 pb-1.5 px-3 min-w-[155px]">Estado de cobro</th>
+                        <th className="pt-3 pb-1.5 px-3 text-center">Acciones</th>
+                      </tr>
+                      <tr className="text-left">
+                        <th className="pb-2.5 px-4 font-normal">
+                          <input
+                            type="text"
+                            value={colDocFilter}
+                            onChange={(e) => setColDocFilter(e.target.value)}
+                            placeholder="N° o CUFE..."
+                            className="erp-col-filter"
+                          />
+                        </th>
+                        <th className="pb-2.5 px-3 font-normal">
+                          <select
+                            value={typeFilter}
+                            onChange={(e) => setTypeFilter(e.target.value)}
+                            className="erp-col-filter cursor-pointer"
+                          >
+                            <option value="all">Todos</option>
+                            <option value="out_invoice">Factura</option>
+                            <option value="out_refund">Nota crédito</option>
+                            <option value="out_debit">Nota débito</option>
+                          </select>
+                        </th>
+                        <th className="pb-2.5 px-3 font-normal">
+                          <input
+                            type="text"
+                            value={colClientFilter}
+                            onChange={(e) => setColClientFilter(e.target.value)}
+                            placeholder="Cliente o NIT..."
+                            className="erp-col-filter"
+                          />
+                        </th>
+                        <th className="pb-2.5 px-3 font-normal" />
+                        <th className="pb-2.5 px-3 font-normal">
+                          <select
+                            value={colDianFilter}
+                            onChange={(e) => setColDianFilter(e.target.value)}
+                            className="erp-col-filter cursor-pointer"
+                          >
+                            <option value="all">Todos</option>
+                            <option value="accepted">Aceptada</option>
+                            <option value="pending">Pendiente</option>
+                            <option value="rejected">Rechazada</option>
+                          </select>
+                        </th>
+                        <th className="pb-2.5 px-3 font-normal" />
+                        <th className="pb-2.5 px-3 font-normal" />
+                        <th className="pb-2.5 px-3 font-normal text-center">
+                          {(colDocFilter || colClientFilter || colDianFilter !== 'all') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setColDocFilter('');
+                                setColClientFilter('');
+                                setColDianFilter('all');
+                              }}
+                              className="text-[11px] font-medium text-[#0f5f73] hover:underline cursor-pointer"
+                            >
+                              Limpiar
+                            </button>
+                          )}
+                        </th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1702,7 +1787,7 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
                           >
                             {/* Documento + CUFE abreviado con copiar */}
                             <td className="py-3 px-4">
-                              <div className="font-mono font-bold text-blue-700 text-[13px]">
+                              <div className="font-mono erp-link text-[13px]">
                                 {inv.dian_stamp?.dian_number || inv.name}
                               </div>
                               <div className="flex items-center gap-1.5 mt-0.5">

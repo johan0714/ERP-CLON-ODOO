@@ -14,6 +14,10 @@ import {
   Building2,
   UserRound,
   FileSpreadsheet,
+  ChevronDown,
+  ChevronUp,
+  ArrowUpDown,
+  Save,
 } from 'lucide-react';
 
 function getInitials(name = '') {
@@ -32,7 +36,16 @@ export default function ContactsView({ subView = 'all', onHome }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [entityFilter, setEntityFilter] = useState('all'); // all | company | person
-  const [viewMode, setViewMode] = useState('kanban');
+  const [viewMode, setViewMode] = useState('list');
+  const [colNameFilter, setColNameFilter] = useState('');
+  const [colPhoneFilter, setColPhoneFilter] = useState('');
+  const [colEmailFilter, setColEmailFilter] = useState('');
+  const [colCityFilter, setColCityFilter] = useState('');
+  const [colRoleFilter, setColRoleFilter] = useState('all'); // all | customer | supplier
+  const [sortConfig, setSortConfig] = useState({ field: 'name', dir: 'asc' });
+  const [expandedId, setExpandedId] = useState(null);
+  const [inlineForm, setInlineForm] = useState(null);
+  const [savingInline, setSavingInline] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingContact, setEditingContact] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -65,7 +78,7 @@ export default function ContactsView({ subView = 'all', onHome }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [modalOpen]);
 
-  useAutoSync(() => fetchContacts(true), { intervalMs: 12000, enabled: !modalOpen });
+  useAutoSync(() => fetchContacts(true), { intervalMs: 12000, enabled: !modalOpen && expandedId === null });
 
   const fetchContacts = async (silent = false) => {
     try {
@@ -94,10 +107,87 @@ export default function ContactsView({ subView = 'all', onHome }) {
   }, [contacts]);
 
   const visibleContacts = useMemo(() => {
-    if (entityFilter === 'company') return contacts.filter((c) => c.is_company);
-    if (entityFilter === 'person') return contacts.filter((c) => !c.is_company);
-    return contacts;
-  }, [contacts, entityFilter]);
+    const nameQ = colNameFilter.trim().toLowerCase();
+    const phoneQ = colPhoneFilter.trim().toLowerCase();
+    const emailQ = colEmailFilter.trim().toLowerCase();
+    const cityQ = colCityFilter.trim().toLowerCase();
+
+    const filtered = contacts.filter((c) => {
+      if (entityFilter === 'company' && !c.is_company) return false;
+      if (entityFilter === 'person' && c.is_company) return false;
+      if (nameQ && !`${c.name || ''} ${c.vat || ''}`.toLowerCase().includes(nameQ)) return false;
+      if (phoneQ && !String(c.phone || '').toLowerCase().includes(phoneQ)) return false;
+      if (emailQ && !String(c.email || '').toLowerCase().includes(emailQ)) return false;
+      if (cityQ && !String(c.city || '').toLowerCase().includes(cityQ)) return false;
+      if (colRoleFilter === 'customer' && !c.is_customer) return false;
+      if (colRoleFilter === 'supplier' && !c.is_supplier) return false;
+      return true;
+    });
+
+    const dir = sortConfig.dir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) =>
+      String(a[sortConfig.field] || '').localeCompare(String(b[sortConfig.field] || ''), 'es') * dir
+    );
+  }, [contacts, entityFilter, colNameFilter, colPhoneFilter, colEmailFilter, colCityFilter, colRoleFilter, sortConfig]);
+
+  const toggleSort = (field) => {
+    setSortConfig((prev) => ({
+      field,
+      dir: prev.field === field && prev.dir === 'asc' ? 'desc' : 'asc',
+    }));
+  };
+
+  const hasColFilters =
+    colNameFilter.trim() !== '' ||
+    colPhoneFilter.trim() !== '' ||
+    colEmailFilter.trim() !== '' ||
+    colCityFilter.trim() !== '' ||
+    colRoleFilter !== 'all';
+
+  const clearColFilters = () => {
+    setColNameFilter('');
+    setColPhoneFilter('');
+    setColEmailFilter('');
+    setColCityFilter('');
+    setColRoleFilter('all');
+  };
+
+  const handleToggleExpand = (c) => {
+    if (expandedId === c.id) {
+      setExpandedId(null);
+      setInlineForm(null);
+      return;
+    }
+    setExpandedId(c.id);
+    setInlineForm({
+      name: c.name || '',
+      is_company: Boolean(c.is_company),
+      email: c.email || '',
+      phone: c.phone || '',
+      vat: c.vat || '',
+      street: c.street || '',
+      city: c.city || '',
+      country: c.country || 'Colombia',
+      is_customer: Boolean(c.is_customer),
+      is_supplier: Boolean(c.is_supplier),
+      comment: c.comment || '',
+    });
+  };
+
+  const handleSaveInline = async (c) => {
+    if (!inlineForm) return;
+    try {
+      setSavingInline(true);
+      await api.put(`/contacts/${c.id}`, inlineForm);
+      setContacts((prev) => prev.map((item) => (item.id === c.id ? { ...item, ...inlineForm } : item)));
+      setExpandedId(null);
+      setInlineForm(null);
+    } catch (err) {
+      alert('Error al guardar contacto: ' + (err.response?.data?.detail || err.message));
+    } finally {
+      setSavingInline(false);
+    }
+  };
 
   const handleOpenNew = () => {
     setEditingContact(null);
@@ -414,66 +504,239 @@ export default function ContactsView({ subView = 'all', onHome }) {
             })}
           </div>
         ) : (
-          <div className="bg-white rounded-lg border border-[#d8dfe8] overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left text-sm">
-              <thead className="bg-[#f1f4f8] border-b border-[#d8dfe8] text-slate-700 text-xs font-semibold">
-                <tr>
-                  <th className="py-2.5 px-4">Contacto</th>
-                  <th className="py-2.5 px-4">NIT / Cédula</th>
-                  <th className="py-2.5 px-4">Teléfono</th>
-                  <th className="py-2.5 px-4">Correo electrónico</th>
-                  <th className="py-2.5 px-4">Ciudad</th>
-                  <th className="py-2.5 px-4">Rol</th>
+          <div className="erp-card overflow-x-auto">
+            <table className="w-full min-w-[780px] text-left text-xs border-collapse">
+              <thead className="bg-white border-b border-slate-200">
+                <tr className="text-slate-600 text-[11px] font-semibold">
+                  <th className="pt-3 pb-1.5 px-4 w-[28%]">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('name')}
+                      className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                    >
+                      <span>Contacto / NIT</span>
+                      <ArrowUpDown className={`w-3 h-3 ${sortConfig.field === 'name' ? 'text-[#0f5f73]' : 'text-slate-300'}`} />
+                    </button>
+                  </th>
+                  <th className="pt-3 pb-1.5 px-3 w-[15%]">Teléfono</th>
+                  <th className="pt-3 pb-1.5 px-3 w-[22%]">Correo electrónico</th>
+                  <th className="pt-3 pb-1.5 px-3 w-[15%]">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('city')}
+                      className="inline-flex items-center gap-1 hover:text-slate-900 cursor-pointer"
+                    >
+                      <span>Ciudad</span>
+                      <ArrowUpDown className={`w-3 h-3 ${sortConfig.field === 'city' ? 'text-[#0f5f73]' : 'text-slate-300'}`} />
+                    </button>
+                  </th>
+                  <th className="pt-3 pb-1.5 px-3 w-[14%]">Rol</th>
+                  <th className="pt-3 pb-1.5 px-3 w-[6%] text-right">
+                    {hasColFilters && (
+                      <button
+                        type="button"
+                        onClick={clearColFilters}
+                        className="text-[11px] font-medium text-[#0f5f73] hover:underline cursor-pointer"
+                      >
+                        Limpiar
+                      </button>
+                    )}
+                  </th>
+                </tr>
+                <tr className="text-left">
+                  <th className="pb-2.5 px-4 font-normal">
+                    <input
+                      type="text"
+                      value={colNameFilter}
+                      onChange={(e) => setColNameFilter(e.target.value)}
+                      placeholder="Nombre o NIT..."
+                      className="erp-col-filter"
+                    />
+                  </th>
+                  <th className="pb-2.5 px-3 font-normal">
+                    <input
+                      type="text"
+                      value={colPhoneFilter}
+                      onChange={(e) => setColPhoneFilter(e.target.value)}
+                      placeholder="Teléfono..."
+                      className="erp-col-filter"
+                    />
+                  </th>
+                  <th className="pb-2.5 px-3 font-normal">
+                    <input
+                      type="text"
+                      value={colEmailFilter}
+                      onChange={(e) => setColEmailFilter(e.target.value)}
+                      placeholder="Correo..."
+                      className="erp-col-filter"
+                    />
+                  </th>
+                  <th className="pb-2.5 px-3 font-normal">
+                    <input
+                      type="text"
+                      value={colCityFilter}
+                      onChange={(e) => setColCityFilter(e.target.value)}
+                      placeholder="Ciudad..."
+                      className="erp-col-filter"
+                    />
+                  </th>
+                  <th className="pb-2.5 px-3 font-normal">
+                    <select
+                      value={colRoleFilter}
+                      onChange={(e) => setColRoleFilter(e.target.value)}
+                      className="erp-col-filter cursor-pointer"
+                    >
+                      <option value="all">Todos</option>
+                      <option value="customer">Cliente</option>
+                      <option value="supplier">Proveedor</option>
+                    </select>
+                  </th>
+                  <th className="pb-2.5 px-3 font-normal" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#eef1f5]">
+              <tbody className="divide-y divide-slate-100">
                 {visibleContacts.map((c) => {
                   const isCompany = Boolean(c.is_company);
+                  const isExpanded = expandedId === c.id;
                   return (
-                    <tr
-                      key={c.id}
-                      onClick={() => handleOpenEdit(c)}
-                      className="hover:bg-[#f7f8fa] cursor-pointer transition-colors"
-                    >
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <span
-                            className={`w-2 h-2 rounded-full shrink-0 ${
-                              isCompany ? 'bg-[#c87a19]' : 'bg-slate-400'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <div>
-                            <div className="font-semibold text-[#111820]">{c.name}</div>
-                            <div className="text-[11px] text-slate-500">
-                              {isCompany ? 'Empresa' : 'Particular'}
-                            </div>
+                    <React.Fragment key={c.id}>
+                      <tr
+                        onClick={() => handleToggleExpand(c)}
+                        className={`cursor-pointer transition-colors ${
+                          isExpanded ? 'bg-[#f4f8f9] border-l-[3px] border-l-[#0f5f73]' : 'hover:bg-slate-50/70'
+                        }`}
+                      >
+                        <td className="py-3 px-4">
+                          <div className="erp-link text-xs truncate max-w-xs" title={c.name}>
+                            {c.name}
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 text-xs tabular-nums">
-                        {c.vat || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-700 text-xs tabular-nums">
-                        {c.phone || '—'}
-                      </td>
-                      <td className="py-3 px-4 text-slate-600 text-xs">{c.email || '—'}</td>
-                      <td className="py-3 px-4 text-slate-600 text-xs">{c.city || '—'}</td>
-                      <td className="py-3 px-4">
-                        <div className="flex flex-wrap gap-1.5">
-                          {c.is_customer && (
-                            <span className="bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
-                              Cliente
-                            </span>
-                          )}
-                          {c.is_supplier && (
-                            <span className="bg-white text-slate-600 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
-                              Proveedor
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
+                          <div className="text-[11px] text-slate-500 mt-0.5 tabular-nums">
+                            {c.vat ? `${c.vat} · ` : ''}
+                            {isCompany ? 'Empresa' : 'Particular'}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-slate-700 tabular-nums">{c.phone || '—'}</td>
+                        <td className="py-3 px-3 text-slate-600 truncate max-w-[200px]">{c.email || '—'}</td>
+                        <td className="py-3 px-3 text-slate-600">{c.city || '—'}</td>
+                        <td className="py-3 px-3">
+                          <div className="flex flex-wrap gap-1">
+                            {c.is_customer && (
+                              <span className="bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
+                                Cliente
+                              </span>
+                            )}
+                            {c.is_supplier && (
+                              <span className="bg-white text-slate-600 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
+                                Proveedor
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right text-slate-400">
+                          {isExpanded ? <ChevronUp className="w-4 h-4 text-[#0f5f73] inline" /> : <ChevronDown className="w-4 h-4 inline" />}
+                        </td>
+                      </tr>
+
+                      {isExpanded && inlineForm && (
+                        <tr className="erp-expanded-panel">
+                          <td colSpan="6" className="px-5 py-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                              <div className="lg:col-span-2">
+                                <label className="block text-[11px] text-slate-500 mb-1">Nombre / razón social</label>
+                                <input
+                                  type="text"
+                                  value={inlineForm.name}
+                                  onChange={(e) => setInlineForm({ ...inlineForm, name: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded focus:outline-none focus:border-[#0f5f73]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-500 mb-1">NIT / Cédula</label>
+                                <input
+                                  type="text"
+                                  value={inlineForm.vat}
+                                  onChange={(e) => setInlineForm({ ...inlineForm, vat: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded font-mono focus:outline-none focus:border-[#0f5f73]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-500 mb-1">Tipo</label>
+                                <select
+                                  value={inlineForm.is_company ? 'company' : 'person'}
+                                  onChange={(e) => setInlineForm({ ...inlineForm, is_company: e.target.value === 'company' })}
+                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded focus:outline-none focus:border-[#0f5f73] cursor-pointer"
+                                >
+                                  <option value="company">Empresa</option>
+                                  <option value="person">Particular</option>
+                                </select>
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] text-slate-500 mb-1">Teléfono</label>
+                                <input
+                                  type="text"
+                                  value={inlineForm.phone}
+                                  onChange={(e) => setInlineForm({ ...inlineForm, phone: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded tabular-nums focus:outline-none focus:border-[#0f5f73]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-500 mb-1">Correo electrónico</label>
+                                <input
+                                  type="email"
+                                  value={inlineForm.email}
+                                  onChange={(e) => setInlineForm({ ...inlineForm, email: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded focus:outline-none focus:border-[#0f5f73]"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] text-slate-500 mb-1">Ciudad</label>
+                                <input
+                                  type="text"
+                                  value={inlineForm.city}
+                                  onChange={(e) => setInlineForm({ ...inlineForm, city: e.target.value })}
+                                  className="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded focus:outline-none focus:border-[#0f5f73]"
+                                />
+                              </div>
+                              <div className="flex items-end justify-between gap-2">
+                                <div className="flex items-center gap-3 pb-1.5 text-[11px] text-slate-600">
+                                  <label className="inline-flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={inlineForm.is_customer}
+                                      onChange={(e) => setInlineForm({ ...inlineForm, is_customer: e.target.checked })}
+                                      className="rounded border-slate-300 text-[#0f5f73]"
+                                    />
+                                    Cliente
+                                  </label>
+                                  <label className="inline-flex items-center gap-1 cursor-pointer">
+                                    <input
+                                      type="checkbox"
+                                      checked={inlineForm.is_supplier}
+                                      onChange={(e) => setInlineForm({ ...inlineForm, is_supplier: e.target.checked })}
+                                      className="rounded border-slate-300 text-[#0f5f73]"
+                                    />
+                                    Proveedor
+                                  </label>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={savingInline}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleSaveInline(c);
+                                  }}
+                                  className="erp-btn-primary px-4 py-1.5 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                                >
+                                  <Save className="w-3.5 h-3.5" />
+                                  <span>{savingInline ? 'Guardando...' : 'Guardar'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
                   );
                 })}
               </tbody>
