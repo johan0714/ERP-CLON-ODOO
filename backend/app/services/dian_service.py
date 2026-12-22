@@ -1322,21 +1322,31 @@ def emit_document_to_dian(db: Session, move: AccountMove) -> DianInvoiceStamp:
             )
             dian_track_id = res.get("track_id") or cufe_or_cude
             if dian_track_id and not res.get("errors"):
-                # Consultar estado inmediatamente con GetStatusZip
-                status_body = f"""<wcf:GetStatusZip xmlns:wcf="http://wcf.dian.colombia">
-                  <wcf:trackId>{dian_track_id}</wcf:trackId>
-                </wcf:GetStatusZip>"""
-                res_status = _send_dian_soap(
-                    endpoint,
-                    "http://wcf.dian.colombia/IWcfDianCustomerServices/GetStatusZip",
-                    status_body,
-                    private_key,
-                    cert,
-                )
+                import time
+                # Esperar brevemente y consultar estado con GetStatusZip (hasta 2 intentos)
+                res_status = {}
+                for attempt in range(2):
+                    time.sleep(2 if attempt == 0 else 3)
+                    status_body = f"""<wcf:GetStatusZip xmlns:wcf="http://wcf.dian.colombia">
+                      <wcf:trackId>{dian_track_id}</wcf:trackId>
+                    </wcf:GetStatusZip>"""
+                    res_status = _send_dian_soap(
+                        endpoint,
+                        "http://wcf.dian.colombia/IWcfDianCustomerServices/GetStatusZip",
+                        status_body,
+                        private_key,
+                        cert,
+                    )
+                    desc_low = (res_status.get("status_description") or res_status.get("status_message") or "").lower()
+                    if res_status.get("is_valid") or ("proceso" not in desc_low and res_status.get("status_code") != "98"):
+                        break
+
                 dian_status_code = res_status.get("status_code") or "00"
+                desc_text = res_status.get("status_description") or res_status.get("status_message") or "Enviado a Habilitación DIAN"
                 errs = "; ".join(res_status.get("errors") or [])
-                dian_status_message = (res_status.get("status_description") or res_status.get("status_message") or "Enviado a Habilitación DIAN") + (f" | {errs}" if errs else "")
-                status = "accepted" if res_status.get("is_valid") else ("pending" if dian_status_code == "98" else "rejected")
+                dian_status_message = desc_text + (f" | {errs}" if errs else "")
+                is_processing = dian_status_code == "98" or "en proceso" in desc_text.lower() or "batch en proceso" in desc_text.lower()
+                status = "accepted" if res_status.get("is_valid") else ("pending" if is_processing else "rejected")
                 if res_status.get("xml_base64_bytes"):
                     try:
                         app_response_xml = base64.b64decode(res_status["xml_base64_bytes"]).decode("utf-8", errors="ignore")
@@ -1444,24 +1454,70 @@ def query_dian_status(db: Session, move: AccountMove) -> Dict[str, Any]:
 
     private_key, cert, _ = _load_or_create_signing_credentials(config)
     endpoint = DIAN_WS_PROD_URL if config.operation_mode == "produccion" else DIAN_WS_HAB_URL
-    track_id = stamp.cufe or stamp.dian_track_id
 
-    body = f"""<wcf:GetStatus xmlns:wcf="http://wcf.dian.colombia">
-      <wcf:trackId>{track_id}</wcf:trackId>
-    </wcf:GetStatus>"""
-    res = _send_dian_soap(
-        endpoint,
-        "http://wcf.dian.colombia/IWcfDianCustomerServices/GetStatus",
-        body,
-        private_key,
-        cert,
+    # En Habilitación (SendTestSetAsync), DIAN indexa lotes por ZipKey (GetStatusZip), no siempre por CUFE
+    use_zip = (
+        stamp.environment == "habilitacion"
+        and stamp.dian_track_id
+        and not str(stamp.dian_track_id).startswith("SIM-")
+        and stamp.dian_track_id != stamp.cufe
     )
 
+    if use_zip:
+        track_id = stamp.dian_track_id
+        body = f"""<wcf:GetStatusZip xmlns:wcf="http://wcf.dian.colombia">
+          <wcf:trackId>{track_id}</wcf:trackId>
+        </wcf:GetStatusZip>"""
+        res = _send_dian_soap(
+            endpoint,
+            "http://wcf.dian.colombia/IWcfDianCustomerServices/GetStatusZip",
+            body,
+            private_key,
+            cert,
+        )
+    else:
+        track_id = stamp.cufe or stamp.dian_track_id
+        body = f"""<wcf:GetStatus xmlns:wcf="http://wcf.dian.colombia">
+          <wcf:trackId>{track_id}</wcf:trackId>
+        </wcf:GetStatus>"""
+        res = _send_dian_soap(
+            endpoint,
+            "http://wcf.dian.colombia/IWcfDianCustomerServices/GetStatus",
+            body,
+            private_key,
+            cert,
+        )
+
+    # Si GetStatusZip no devuelve resultado válido o dice TrackId no existe, intentar con GetStatus (CUFE)
+    if use_zip and not res.get("is_valid") and res.get("status_code") == "66" and stamp.cufe:
+        fallback_body = f"""<wcf:GetStatus xmlns:wcf="http://wcf.dian.colombia">
+          <wcf:trackId>{stamp.cufe}</wcf:trackId>
+        </wcf:GetStatus>"""
+        res_fb = _send_dian_soap(
+            endpoint,
+            "http://wcf.dian.colombia/IWcfDianCustomerServices/GetStatus",
+            fallback_body,
+            private_key,
+            cert,
+        )
+        if res_fb.get("is_valid") or res_fb.get("status_code") != "66":
+            res = res_fb
+            track_id = stamp.cufe
+
     stamp.dian_status_code = res.get("status_code") or stamp.dian_status_code
+    desc_text = res.get("status_description") or res.get("status_message") or ""
     errs = "; ".join(res.get("errors") or [])
-    stamp.dian_status_message = (res.get("status_description") or res.get("status_message") or "") + (f" | {errs}" if errs else "")
+    stamp.dian_status_message = desc_text + (f" | {errs}" if errs else "")
+    is_processing = (stamp.dian_status_code == "98") or ("en proceso" in desc_text.lower())
     if res.get("is_valid"):
         stamp.status = "accepted"
+        if res.get("xml_base64_bytes"):
+            try:
+                stamp.dian_application_response = base64.b64decode(res["xml_base64_bytes"]).decode("utf-8", errors="ignore")
+            except Exception:
+                pass
+    elif is_processing:
+        stamp.status = "pending"
     db.commit()
 
     return {
