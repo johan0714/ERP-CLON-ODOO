@@ -26,24 +26,24 @@
     --erp-shadow-sm: 0 2px 6px -2px rgba(15, 23, 42, 0.06);
     --erp-shadow-md: 0 8px 20px -8px rgba(15, 23, 42, 0.12);
 
-    /* Tokens de Barra Lateral (Azul marino semitransparente tipo cristal) */
-    --sidebar-bg-start: rgba(15, 23, 42, 0.84);
-    --sidebar-bg-mid: rgba(12, 26, 53, 0.78);
-    --sidebar-bg-end: rgba(9, 19, 38, 0.82);
-    --sidebar-border: rgba(148, 163, 184, 0.22);
-    --sidebar-text: #cbd5e1;      /* Slate 300 - AA on dark navy */
-    --sidebar-text-muted: #94a3b8;/* Slate 400 - readable metadata */
-    --sidebar-hover-bg: rgba(148, 163, 184, 0.10);
+    /* Tokens de Barra Lateral (Blanca, sobria, un solo acento) */
+    --sidebar-bg-start: #ffffff;
+    --sidebar-bg-mid: #ffffff;
+    --sidebar-bg-end: #ffffff;
+    --sidebar-border: #e2e8f0;
+    --sidebar-text: #475569;
+    --sidebar-text-muted: #94a3b8;
+    --sidebar-hover-bg: #f8fafc;
 
-    /* Acentos por grupo en Sidebar */
-    --accent-principal: #94a3b8;        /* Neutral slate */
-    --accent-principal-bg: linear-gradient(90deg, rgba(148, 163, 184, 0.22), rgba(148, 163, 184, 0.06));
-    --accent-ops: #3b82f6;              /* Blue 500 */
-    --accent-ops-bg: linear-gradient(90deg, rgba(59, 130, 246, 0.28), rgba(59, 130, 246, 0.07));
-    --accent-finance: #10b981;          /* Emerald 500 */
-    --accent-finance-bg: linear-gradient(90deg, rgba(16, 185, 129, 0.28), rgba(16, 185, 129, 0.07));
-    --accent-contacts: #94a3b8;         /* Neutral slate */
-    --accent-contacts-bg: linear-gradient(90deg, rgba(148, 163, 184, 0.20), rgba(148, 163, 184, 0.06));
+    /* Acento único del sistema */
+    --accent-principal: #0f5f73;
+    --accent-principal-bg: #f0f7f9;
+    --accent-ops: #0f5f73;
+    --accent-ops-bg: #f0f7f9;
+    --accent-finance: #0f5f73;
+    --accent-finance-bg: #f0f7f9;
+    --accent-contacts: #0f5f73;
+    --accent-contacts-bg: #f0f7f9;
 
     /* Tokens sector automotriz / lubricantes */
     --brand-graphite: #111820;
