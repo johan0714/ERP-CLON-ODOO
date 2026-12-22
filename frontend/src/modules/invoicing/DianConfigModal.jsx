@@ -277,33 +277,35 @@ export default function DianConfigModal({
       : 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
-      <div className="bg-white rounded-3xl max-w-4xl w-full shadow-2xl border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-blue-800 to-indigo-800 text-white shrink-0">
+    <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-center justify-center p-3 sm:p-4">
+      <div className="bg-white rounded-lg max-w-4xl w-full shadow-xl border border-slate-200 max-h-[92vh] flex flex-col overflow-hidden">
+        {/* Header sobrio blanco */}
+        <div className="flex items-center justify-between px-6 py-4 bg-white border-b border-slate-200 shrink-0">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/15 flex items-center justify-center">
-              <ShieldCheck className="w-6 h-6 text-white" />
+            <div className="w-9 h-9 rounded-md bg-[#f0f7f9] border border-[#c4dce2] flex items-center justify-center text-[#0f5f73] shrink-0">
+              <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-black text-base tracking-tight">
-                Facturación Electrónica DIAN · Software Propio
+              <h3 className="font-semibold text-base text-slate-900 tracking-tight">
+                Facturación electrónica DIAN · Software propio
               </h3>
-              <p className="text-xs text-blue-100">
-                Conexión directa a Web Services DIAN (UBL 2.1 + XAdES-EPES) — Sin mensualidades de Siigo ni intermediarios
+              <p className="text-xs text-slate-500">
+                Conexión directa a Web Services DIAN (UBL 2.1 + XAdES-EPES) — Sin intermediarios
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+            className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+            aria-label="Cerrar"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-50 px-4 pt-2 gap-1 shrink-0">
+        <div className="flex overflow-x-auto border-b border-slate-200 bg-slate-50/60 px-4 pt-1.5 gap-1 shrink-0">
           {tabs.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -312,10 +314,10 @@ export default function DianConfigModal({
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`flex items-center space-x-1.5 px-3.5 py-2.5 text-xs font-bold rounded-t-xl border-b-2 whitespace-nowrap transition cursor-pointer ${
+                className={`flex items-center space-x-1.5 px-3 py-2 text-xs font-medium border-b-2 whitespace-nowrap transition cursor-pointer ${
                   active
-                    ? 'bg-white text-blue-700 border-blue-700 shadow-2xs'
-                    : 'text-slate-600 border-transparent hover:text-slate-900 hover:bg-slate-100'
+                    ? 'text-[#0f5f73] border-[#0f5f73] bg-white rounded-t-md font-semibold'
+                    : 'text-slate-500 border-transparent hover:text-slate-800'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -332,50 +334,52 @@ export default function DianConfigModal({
             <div className="space-y-5">
               {/* Selector de Ambiente DIAN */}
               <div>
-                <label className="block font-extrabold text-slate-700 uppercase tracking-wider text-[11px] mb-2">
-                  Modo de Operación DIAN
+                <label className="block font-medium text-slate-600 text-xs mb-2">
+                  Modo de operación DIAN
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {[
                     {
                       id: 'simulation',
-                      title: 'Simulación Local',
-                      desc: 'Sin certificado .p12. Genera XML UBL 2.1, CUFE real, PDF con QR y Notas para probar todo el flujo.',
-                      activeCls: 'border-amber-500 bg-amber-50 text-amber-900 ring-2 ring-amber-500/20',
+                      title: 'Simulación local',
+                      desc: 'Sin certificado .p12. Genera XML UBL 2.1, CUFE real, PDF con QR y notas para probar todo el flujo.',
                     },
                     {
                       id: 'habilitacion',
                       title: 'Habilitación DIAN',
                       desc: 'Transmite al servidor de pruebas DIAN (vpfe-hab.dian.gov.co) usando tu TestSetId y .p12.',
-                      activeCls: 'border-blue-600 bg-blue-50 text-blue-900 ring-2 ring-blue-600/20',
                     },
                     {
                       id: 'produccion',
-                      title: 'Producción Oficial DIAN',
+                      title: 'Producción oficial DIAN',
                       desc: 'Emisión legal en vivo ante DIAN (vpfe.dian.gov.co) con resolución vigente y .p12.',
-                      activeCls: 'border-emerald-600 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-600/20',
                     },
-                  ].map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      onClick={() =>
-                        setDianConfig({
-                          ...dianConfig,
-                          operation_mode: m.id,
-                          is_sandbox: m.id !== 'produccion',
-                        })
-                      }
-                      className={`p-3 rounded-2xl border text-left transition cursor-pointer ${
-                        (dianConfig.operation_mode || 'simulation') === m.id
-                          ? m.activeCls
-                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-                      }`}
-                    >
-                      <div className="font-black text-xs mb-1">{m.title}</div>
-                      <div className="text-[11px] opacity-85 leading-snug">{m.desc}</div>
-                    </button>
-                  ))}
+                  ].map((m) => {
+                    const selected = (dianConfig.operation_mode || 'simulation') === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() =>
+                          setDianConfig({
+                            ...dianConfig,
+                            operation_mode: m.id,
+                            is_sandbox: m.id !== 'produccion',
+                          })
+                        }
+                        className={`p-3 rounded-md border text-left transition cursor-pointer ${
+                          selected
+                            ? 'border-[#0f5f73] bg-[#f0f7f9] text-slate-900'
+                            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className={`font-semibold text-xs mb-1 ${selected ? 'text-[#0f5f73]' : 'text-slate-800'}`}>
+                          {m.title}
+                        </div>
+                        <div className="text-[11px] text-slate-500 leading-snug">{m.desc}</div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -417,7 +421,7 @@ export default function DianConfigModal({
                       type="button"
                       onClick={handleCalculateDv}
                       title="Calcular Dígito de Verificación (DV) oficial DIAN"
-                      className="px-2.5 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl hover:bg-blue-100 cursor-pointer flex items-center"
+                      className="px-2.5 py-2 bg-[#f0f7f9] text-[#0f5f73] border border-[#c4dce2] rounded-md hover:bg-[#e1eff3] cursor-pointer flex items-center"
                     >
                       <Calculator className="w-4 h-4" />
                     </button>
@@ -558,7 +562,7 @@ export default function DianConfigModal({
                   <div className="flex-1 space-y-1.5">
                     <div className="font-bold text-slate-700">Logo de tu Empresa (PNG / JPG / WEBP · máx 2 MB)</div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <label className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer">
+                      <label className="erp-btn-primary inline-flex items-center space-x-1.5 px-3 py-1.5 font-medium cursor-pointer">
                         <Upload className="w-3.5 h-3.5" />
                         <span>{uploadingLogo ? 'Subiendo...' : dianConfig.has_logo ? 'Cambiar Logo' : 'Subir Logo'}</span>
                         <input
@@ -617,9 +621,9 @@ export default function DianConfigModal({
           {activeTab === 'resolution' && (
             <div className="space-y-5">
               {/* Credenciales Software Propio */}
-              <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-3">
-                <div className="font-black text-indigo-900 text-xs uppercase tracking-wider">
-                  Credenciales Software Propio (Portal Habilitación DIAN)
+              <div className="p-4 rounded-lg bg-slate-50/70 border border-slate-200 space-y-3">
+                <div className="font-semibold text-slate-800 text-xs">
+                  Credenciales software propio (Portal habilitación DIAN)
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
@@ -862,7 +866,7 @@ export default function DianConfigModal({
                   type="button"
                   onClick={handleUploadCert}
                   disabled={uploadingCert || !certFile}
-                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold disabled:opacity-50 cursor-pointer"
+                  className="erp-btn-primary inline-flex items-center space-x-2 px-4 py-2 font-medium disabled:opacity-50 cursor-pointer"
                 >
                   <Upload className="w-4 h-4" />
                   <span>{uploadingCert ? 'Validando certificado...' : 'Validar y Guardar Certificado .p12'}</span>
@@ -1172,22 +1176,22 @@ export default function DianConfigModal({
         </form>
 
         {/* Footer */}
-        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="px-6 py-3 bg-slate-50/70 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             onClick={handleTestDian}
             disabled={testingDian}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-bold text-xs cursor-pointer"
+            className="flex items-center space-x-1.5 px-3 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 font-medium text-xs cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${testingDian ? 'animate-spin' : ''}`} />
-            <span>{testingDian ? 'Verificando...' : 'Verificar Estado DIAN'}</span>
+            <span>{testingDian ? 'Verificando...' : 'Verificar estado DIAN'}</span>
           </button>
 
           <div className="flex items-center space-x-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-300 text-slate-600 hover:bg-white font-bold text-xs cursor-pointer"
+              className="px-3.5 py-1.5 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-medium text-xs cursor-pointer"
             >
               Cerrar
             </button>
@@ -1195,10 +1199,10 @@ export default function DianConfigModal({
               type="button"
               onClick={handleSave}
               disabled={saving}
-              className="flex items-center space-x-1.5 px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs shadow-sm cursor-pointer disabled:opacity-50"
+              className="erp-btn-primary flex items-center space-x-1.5 px-4 py-1.5 font-medium text-xs cursor-pointer"
             >
-              <Save className="w-4 h-4" />
-              <span>{saving ? 'Guardando...' : 'Guardar Configuración'}</span>
+              <Save className="w-3.5 h-3.5" />
+              <span>{saving ? 'Guardando...' : 'Guardar configuración'}</span>
             </button>
           </div>
         </div>
