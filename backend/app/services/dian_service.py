@@ -1345,8 +1345,20 @@ def emit_document_to_dian(db: Session, move: AccountMove) -> DianInvoiceStamp:
                 desc_text = res_status.get("status_description") or res_status.get("status_message") or "Enviado a Habilitación DIAN"
                 errs = "; ".join(res_status.get("errors") or [])
                 dian_status_message = desc_text + (f" | {errs}" if errs else "")
-                is_processing = dian_status_code == "98" or "en proceso" in desc_text.lower() or "batch en proceso" in desc_text.lower()
-                status = "accepted" if res_status.get("is_valid") else ("pending" if is_processing else "rejected")
+                desc_low_final = desc_text.lower()
+                is_set_accepted = (
+                    dian_status_code == "2" and "aceptado" in desc_low_final
+                ) or "se encuentra aceptado" in desc_low_final
+                is_processing = (
+                    dian_status_code == "98"
+                    or "en proceso" in desc_low_final
+                    or "batch en proceso" in desc_low_final
+                )
+                status = (
+                    "accepted"
+                    if (res_status.get("is_valid") or is_set_accepted)
+                    else ("pending" if is_processing else "rejected")
+                )
                 if res_status.get("xml_base64_bytes"):
                     try:
                         app_response_xml = base64.b64decode(res_status["xml_base64_bytes"]).decode("utf-8", errors="ignore")
@@ -1508,8 +1520,12 @@ def query_dian_status(db: Session, move: AccountMove) -> Dict[str, Any]:
     desc_text = res.get("status_description") or res.get("status_message") or ""
     errs = "; ".join(res.get("errors") or [])
     stamp.dian_status_message = desc_text + (f" | {errs}" if errs else "")
-    is_processing = (stamp.dian_status_code == "98") or ("en proceso" in desc_text.lower())
-    if res.get("is_valid"):
+    desc_low_final = desc_text.lower()
+    is_set_accepted = (
+        str(stamp.dian_status_code) == "2" and "aceptado" in desc_low_final
+    ) or "se encuentra aceptado" in desc_low_final
+    is_processing = (str(stamp.dian_status_code) == "98") or ("en proceso" in desc_low_final)
+    if res.get("is_valid") or is_set_accepted:
         stamp.status = "accepted"
         if res.get("xml_base64_bytes"):
             try:
