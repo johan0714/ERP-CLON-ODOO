@@ -208,7 +208,7 @@ export default function DateFilterBar({
             type="button"
             onClick={() => setPresetMonth(currentMonth)}
             className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-              isThisMonth ? 'bg-blue-700 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              isThisMonth ? 'bg-[#0f5f73] text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Este mes
@@ -217,7 +217,7 @@ export default function DateFilterBar({
             type="button"
             onClick={() => setPresetMonth(prevMonth)}
             className={`px-2.5 py-1 rounded-md font-semibold transition cursor-pointer ${
-              isPrevMonth ? 'bg-blue-700 text-white shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+              isPrevMonth ? 'bg-[#0f5f73] text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             Mes anterior
@@ -290,7 +290,7 @@ export default function DateFilterBar({
           <span className="text-[11px] text-slate-500">
             <b className="text-slate-800 tabular-nums">{totalCount}</b>{' '}
             {totalCount === 1 ? 'registro' : 'registros'} ·{' '}
-            <span className="font-semibold text-blue-700">{getDateFilterLabel(value)}</span>
+            <span className="font-semibold text-[#0f5f73]">{getDateFilterLabel(value)}</span>
           </span>
         )}
         {extraAction}

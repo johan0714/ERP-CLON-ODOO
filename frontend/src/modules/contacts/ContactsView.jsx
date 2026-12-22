@@ -182,10 +182,10 @@ export default function ContactsView({ subView = 'all', onHome }) {
           <button
             type="button"
             onClick={() => setImportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-xs font-semibold transition cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium transition cursor-pointer"
             title="Importar clientes o proveedores desde Excel (.xlsx) o CSV"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700" />
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#0f5f73]" />
             <span>Importar Excel</span>
           </button>
         }
@@ -393,12 +393,12 @@ export default function ContactsView({ subView = 'all', onHome }) {
                   <div className="mt-4 pt-2.5 border-t border-[#eef1f5] flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {c.is_customer && (
-                        <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium px-2 py-0.5 rounded">
+                        <span className="bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
                           Cliente
                         </span>
                       )}
                       {c.is_supplier && (
-                        <span className="bg-[#fdf4e7] text-[#8a4f0a] border border-[#f0d1a0] text-[11px] font-medium px-2 py-0.5 rounded">
+                        <span className="bg-white text-slate-600 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
                           Proveedor
                         </span>
                       )}
@@ -462,12 +462,12 @@ export default function ContactsView({ subView = 'all', onHome }) {
                       <td className="py-3 px-4">
                         <div className="flex flex-wrap gap-1.5">
                           {c.is_customer && (
-                            <span className="bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-medium px-2 py-0.5 rounded">
+                            <span className="bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
                               Cliente
                             </span>
                           )}
                           {c.is_supplier && (
-                            <span className="bg-[#fdf4e7] text-[#8a4f0a] border border-[#f0d1a0] text-[11px] font-medium px-2 py-0.5 rounded">
+                            <span className="bg-white text-slate-600 border border-slate-200 text-[11px] font-medium px-2 py-0.5 rounded">
                               Proveedor
                             </span>
                           )}

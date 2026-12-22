@@ -63,7 +63,7 @@ function getDocMeta(moveType) {
     return {
       short: 'Nota crédito',
       full: 'Nota Crédito Electrónica (91)',
-      badge: 'bg-purple-50 text-purple-700 border-purple-200',
+      badge: 'bg-slate-50 text-slate-700 border-slate-200',
       codeLabel: 'CUDE',
     };
   }
@@ -71,27 +71,27 @@ function getDocMeta(moveType) {
     return {
       short: 'Nota débito',
       full: 'Nota Débito Electrónica (92)',
-      badge: 'bg-amber-50 text-amber-800 border-amber-200',
+      badge: 'bg-slate-50 text-slate-700 border-slate-200',
       codeLabel: 'CUDE',
     };
   }
   if (moveType === 'in_invoice') {
     return {
-      short: 'Compra Prov.',
+      short: 'Compra prov.',
       full: 'Factura de Compra a Proveedor (CxP)',
-      badge: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      badge: 'bg-white text-slate-600 border-slate-200',
       codeLabel: 'REF',
     };
   }
   return {
     short: 'Factura',
     full: 'Factura Electrónica de Venta (01)',
-    badge: 'bg-blue-50 text-blue-700 border-blue-200',
+    badge: 'bg-[#f0f7f9] text-[#0f5f73] border-[#c4dce2]',
     codeLabel: 'CUFE',
   };
 }
 
-function MiniSparkline({ data = [], color = '#2563eb', id = 'sp' }) {
+function MiniSparkline({ data = [], color = '#0f5f73', id = 'sp' }) {
   const values = data.length >= 2 ? data : [0, 0, ...(data || [])];
   const width = 92;
   const height = 28;

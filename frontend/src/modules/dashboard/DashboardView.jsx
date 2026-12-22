@@ -15,7 +15,7 @@ import {
  * Mini gráfica SVG de tendencia (sparkline) sin dependencias externas.
  * Solo se dibuja cuando existen datos reales (> 0 en al menos un punto).
  */
-function Sparkline({ values = [], stroke = '#1d4ed8', fill = 'rgba(29, 78, 216, 0.08)' }) {
+function Sparkline({ values = [], stroke = '#0f5f73', fill = 'rgba(15, 95, 115, 0.08)' }) {
   const hasData = values.length >= 2 && values.some((v) => Number(v) > 0);
   if (!hasData) {
     return (
@@ -435,7 +435,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
           <button
             type="button"
             onClick={() => onNavigateApp('invoicing', 'invoices')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-blue-700 hover:bg-blue-800 text-white text-xs font-medium transition cursor-pointer"
+            className="erp-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Nueva factura</span>
@@ -521,7 +521,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
                       </span>
                     </div>
                   </div>
-                  <span className="text-xs font-medium text-blue-700 group-hover:text-blue-800 shrink-0 inline-flex items-center gap-0.5">
+                  <span className="text-xs font-medium text-[#0f5f73] group-hover:text-[#0b4a5a] shrink-0 inline-flex items-center gap-0.5">
                     <span className="hidden sm:inline">{item.actionLabel}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </span>
@@ -562,7 +562,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
           </div>
 
           <div className="pt-1 border-t border-slate-100 space-y-1">
-            <Sparkline values={series.map((s) => s.sales)} stroke="#1d4ed8" fill="rgba(29, 78, 216, 0.08)" />
+            <Sparkline values={series.map((s) => s.sales)} stroke="#0f5f73" fill="rgba(15, 95, 115, 0.08)" />
             <div className="flex justify-between text-[11px] text-slate-500 tabular-nums">
               <span>Recaudo mes: {formatCOP(metrics.collected_this_month)}</span>
               <span>6m</span>
@@ -712,7 +712,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
             </div>
             <div className="flex items-center gap-3 text-[11px] text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-blue-700" />
+                <span className="w-2.5 h-2.5 rounded-xs bg-[#0f5f73]" />
                 Facturado
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -741,7 +741,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
                     <div className="w-full flex items-end justify-center gap-1 h-36">
                       <div
                         title={`Facturado ${m.label}: ${formatCOP(m.sales)}`}
-                        className="w-1/3 max-w-[18px] bg-blue-700 hover:bg-blue-800 rounded-t-xs transition-colors"
+                        className="w-1/3 max-w-[18px] bg-[#0f5f73] hover:bg-[#0b4a5a] rounded-t-xs transition-colors"
                         style={{ height: `${hSales || 1.5}%`, opacity: hSales ? 1 : 0.2 }}
                       />
                       <div
@@ -891,7 +891,7 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
                       onClick={doc.onOpen}
                       className="hover:bg-slate-50 cursor-pointer transition-colors"
                     >
-                      <td className="py-2.5 px-4 font-mono font-semibold text-blue-700">{doc.name}</td>
+                      <td className="py-2.5 px-4 font-mono erp-link">{doc.name}</td>
                       <td className="py-2.5 px-4 font-medium text-slate-800 truncate max-w-[240px]">
                         {doc.partnerName || 'Consumidor Final'}
                       </td>

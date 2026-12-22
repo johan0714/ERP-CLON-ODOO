@@ -404,7 +404,7 @@ export default function SalesView({
             : [{ label: 'Operaciones & Ventas' }, { label: sectionLabel }]
         }
         onNew={!selectedOrder && !isCreating ? handleStartNew : null}
-        newButtonLabel={isQuotationsView ? '+ Nueva Cotización' : '+ Nuevo Pedido'}
+        newButtonLabel={isQuotationsView ? 'Nueva cotización' : 'Nuevo pedido'}
         searchTerm={!selectedOrder && !isCreating ? searchTerm : undefined}
         onSearchChange={!selectedOrder && !isCreating ? setSearchTerm : undefined}
         showViewSwitcher={false}
@@ -969,7 +969,7 @@ export default function SalesView({
               </div>
               <div className="p-4">
                 <span className="text-xs font-medium text-slate-500">Cotizaciones abiertas</span>
-                <div className="text-2xl font-bold text-blue-700 mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
+                <div className="text-2xl font-bold text-[#0f5f73] mt-1 tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
                   {periodSummary.count}
                 </div>
                 <div className="text-[11px] text-slate-500 mt-0.5">Pendientes de aprobación</div>
@@ -1006,16 +1006,16 @@ export default function SalesView({
                         onClick={() => handleSelectOrder(o.id)}
                         className="hover:bg-slate-50 cursor-pointer transition-colors"
                       >
-                        <td className="py-3 px-4 font-mono font-bold text-sky-700">{o.name}</td>
+                        <td className="py-3 px-4 font-mono erp-link">{o.name}</td>
                         <td className="py-3 px-4 font-medium text-slate-900">{o.partner?.name || 'Cliente'}</td>
-                        <td className="py-3 px-4 text-xs text-slate-500">
+                        <td className="py-3 px-4 text-xs text-slate-500 tabular-nums">
                           {new Date(o.date_order).toLocaleDateString()}
                         </td>
-                        <td className="py-3 px-4 text-right font-black text-slate-900">
+                        <td className="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums">
                           {formatCOP(o.amount_total)}
                         </td>
                         <td className="py-3 px-4 text-center">
-                          <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-50 text-slate-700 border border-slate-200">
                             Cotización
                           </span>
                         </td>
@@ -1025,18 +1025,18 @@ export default function SalesView({
                               href={withAuthToken(`/sales/${o.id}/pdf`)}
                               target="_blank"
                               rel="noreferrer"
-                              className="p-1.5 text-slate-500 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition"
-                              title="Descargar Cotización PDF"
+                              className="p-1.5 text-slate-500 hover:text-[#0f5f73] hover:bg-[#f0f7f9] rounded transition"
+                              title="Descargar cotización PDF"
                             >
                               <FileText className="w-4 h-4" />
                             </a>
                             <button
                               type="button"
                               onClick={() => handleConfirmOrder(o.id)}
-                              className="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 text-[11px] font-bold transition cursor-pointer"
-                              title="Aprobar cotización y pasarla a Pedidos de Venta"
+                              className="px-2.5 py-1 rounded bg-[#f0f7f9] text-[#0f5f73] hover:bg-[#e1eff3] border border-[#c4dce2] text-[11px] font-medium transition cursor-pointer"
+                              title="Aprobar cotización y pasarla a Pedidos de venta"
                             >
-                              Pasar a Pedido
+                              Pasar a pedido
                             </button>
                             <button
                               type="button"
@@ -1087,13 +1087,13 @@ export default function SalesView({
                 <span className="text-xs font-medium text-slate-500">Pendientes del periodo</span>
                 <div className="flex items-baseline gap-4 mt-1.5 tabular-nums">
                   <div>
-                    <span className="text-2xl font-bold text-blue-700" style={{ fontFamily: 'var(--font-display)' }}>
+                    <span className="text-2xl font-bold text-[#0f5f73]" style={{ fontFamily: 'var(--font-display)' }}>
                       {periodSummary.pendingInvoice}
                     </span>
                     <span className="text-xs text-slate-500 ml-1.5">por facturar</span>
                   </div>
                   <div>
-                    <span className="text-2xl font-bold text-amber-700" style={{ fontFamily: 'var(--font-display)' }}>
+                    <span className="text-2xl font-bold text-slate-800" style={{ fontFamily: 'var(--font-display)' }}>
                       {periodSummary.pendingDelivery}
                     </span>
                     <span className="text-xs text-slate-500 ml-1.5">por entregar</span>
@@ -1133,20 +1133,20 @@ export default function SalesView({
                         onClick={() => handleSelectOrder(o.id)}
                         className="hover:bg-slate-50 cursor-pointer transition-colors"
                       >
-                        <td className="py-3 px-4 font-mono font-bold text-blue-700">{o.name}</td>
+                        <td className="py-3 px-4 font-mono erp-link">{o.name}</td>
                         <td className="py-3 px-4 font-medium text-slate-900">{o.partner?.name || 'Cliente'}</td>
-                        <td className="py-3 px-4 text-xs text-slate-500">
+                        <td className="py-3 px-4 text-xs text-slate-500 tabular-nums">
                           {new Date(o.date_order).toLocaleDateString()}
                         </td>
-                        <td className="py-3 px-4 text-right font-black text-slate-900">
+                        <td className="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums">
                           {formatCOP(o.amount_total)}
                         </td>
                         <td className="py-3 px-4 text-center">
                           <span
-                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
                               o.delivery_status === 'delivered'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-amber-100 text-amber-800'
+                                ? 'bg-slate-50 text-slate-700 border-slate-200'
+                                : 'bg-amber-50/70 text-amber-800 border-amber-200'
                             }`}
                           >
                             {o.delivery_status === 'delivered' ? 'Entregado' : 'Pendiente'}
@@ -1154,18 +1154,18 @@ export default function SalesView({
                         </td>
                         <td className="py-3 px-4 text-center">
                           <span
-                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                            className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
                               o.invoice_status === 'invoiced'
-                                ? 'bg-emerald-100 text-emerald-800'
+                                ? 'bg-slate-50 text-slate-700 border-slate-200'
                                 : o.invoice_status === 'to_invoice'
-                                ? 'bg-blue-100 text-blue-800'
-                                : 'bg-slate-100 text-slate-600'
+                                ? 'bg-[#f0f7f9] text-[#0f5f73] border-[#c4dce2]'
+                                : 'bg-white text-slate-500 border-slate-200'
                             }`}
                           >
                             {o.invoice_status === 'invoiced'
                               ? 'Facturado'
                               : o.invoice_status === 'to_invoice'
-                              ? 'Por Facturar'
+                              ? 'Por facturar'
                               : 'No'}
                           </span>
                         </td>
