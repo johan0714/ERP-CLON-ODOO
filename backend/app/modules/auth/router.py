@@ -47,6 +47,14 @@ class CreateUserRequest(BaseModel):
     city: Optional[str] = None
 
 
+class UpdateUserRequest(BaseModel):
+    name: Optional[str] = None
+    role: Optional[str] = None
+    city: Optional[str] = None
+    active: Optional[bool] = None
+    password: Optional[str] = None
+
+
 class UpdateProfileRequest(BaseModel):
     name: Optional[str] = None
     city: Optional[str] = None
@@ -67,13 +75,13 @@ def login(creds: LoginRequest, db: Session = Depends(get_db)):
     if not user.active:
         raise HTTPException(status_code=403, detail="Usuario desactivado")
 
-    # Normalizar nombre de perfil a Administrador / Usuario
-    if user.role == "admin" or user.email == "admin@empresa.com":
+    # Normalizar únicamente cuentas seed por defecto, respetando nombres de empleados reales
+    if user.email == "admin@empresa.com" and user.name != "Administrador":
         user.name = "Administrador"
         user.city = user.city or "Bucaramanga (Sede Principal)"
         db.commit()
         db.refresh(user)
-    elif user.role == "employee":
+    elif user.email == "empleado@empresa.com" and user.name != "Usuario":
         user.name = "Usuario"
         user.city = user.city or "El Centro, Barrancabermeja"
         db.commit()
@@ -88,13 +96,12 @@ def login(creds: LoginRequest, db: Session = Depends(get_db)):
 
 @router.get("/me", response_model=UserOut)
 def get_me(current_user: ResUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    if current_user.role == "admin" or current_user.email == "admin@empresa.com":
-        if current_user.name != "Administrador":
-            current_user.name = "Administrador"
-            current_user.city = current_user.city or "Bucaramanga (Sede Principal)"
-            db.commit()
-            db.refresh(current_user)
-    elif current_user.role == "employee" and current_user.name != "Usuario":
+    if current_user.email == "admin@empresa.com" and current_user.name != "Administrador":
+        current_user.name = "Administrador"
+        current_user.city = current_user.city or "Bucaramanga (Sede Principal)"
+        db.commit()
+        db.refresh(current_user)
+    elif current_user.email == "empleado@empresa.com" and current_user.name != "Usuario":
         current_user.name = "Usuario"
         current_user.city = current_user.city or "El Centro, Barrancabermeja"
         db.commit()
@@ -127,7 +134,7 @@ def update_my_city(
 
 @router.get("/users", response_model=List[UserOut])
 def list_users(db: Session = Depends(get_db), _admin: ResUser = Depends(require_admin)):
-    return db.query(ResUser).filter(ResUser.active == True).all()
+    return db.query(ResUser).order_by(ResUser.id.asc()).all()
 
 
 @router.post("/users", response_model=UserOut)
@@ -136,21 +143,56 @@ def create_user(
     db: Session = Depends(get_db),
     _admin: ResUser = Depends(require_admin),
 ):
-    existing = db.query(ResUser).filter(ResUser.email == user_in.email).first()
+    clean_email = user_in.email.strip().lower()
+    existing = db.query(ResUser).filter(ResUser.email == clean_email).first()
     if existing:
         raise HTTPException(status_code=400, detail="Ya existe un usuario con este correo electrónico")
+    if len(user_in.password or "") < 6:
+        raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 6 caracteres")
 
-    colors = ["bg-indigo-600", "bg-emerald-600", "bg-amber-600", "bg-purple-600", "bg-blue-600"]
+    colors = ["bg-slate-700", "bg-[#0f5f73]", "bg-emerald-700", "bg-amber-700"]
     import random
     new_user = ResUser(
-        name=user_in.name,
-        email=user_in.email,
+        name=user_in.name.strip(),
+        email=clean_email,
         hashed_password=hash_password(user_in.password),
-        role=user_in.role,
-        city=user_in.city,
-        avatar_color=random.choice(colors)
+        role="admin" if user_in.role == "admin" else "employee",
+        city=user_in.city or "Bucaramanga (Sede Principal)",
+        avatar_color=random.choice(colors),
+        active=True,
     )
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
     return new_user
+
+
+@router.put("/users/{user_id}", response_model=UserOut)
+def update_user(
+    user_id: int,
+    user_in: UpdateUserRequest,
+    db: Session = Depends(get_db),
+    current_admin: ResUser = Depends(require_admin),
+):
+    target = db.query(ResUser).filter(ResUser.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    if user_in.active is False and target.id == current_admin.id:
+        raise HTTPException(status_code=400, detail="No puedes desactivar tu propia cuenta de administrador")
+
+    if user_in.name is not None and user_in.name.strip():
+        target.name = user_in.name.strip()
+    if user_in.role in ("admin", "employee"):
+        target.role = user_in.role
+    if user_in.city is not None:
+        target.city = user_in.city
+    if user_in.active is not None:
+        target.active = user_in.active
+    if user_in.password:
+        if len(user_in.password) < 6:
+            raise HTTPException(status_code=400, detail="La contraseña debe tener al menos 6 caracteres")
+        target.hashed_password = hash_password(user_in.password)
+
+    db.commit()
+    db.refresh(target)
+    return target

@@ -7,6 +7,7 @@ import SalesView from './modules/sales/SalesView';
 import InventoryView from './modules/inventory/InventoryView';
 import InvoicingView from './modules/invoicing/InvoicingView';
 import ContactsView from './modules/contacts/ContactsView';
+import SettingsView from './modules/settings/SettingsView';
 import LoginView from './modules/auth/LoginView';
 
 export default function App() {
@@ -55,6 +56,20 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState(null);
   const [inventoryStockFilter, setInventoryStockFilter] = useState('all');
+  const [theme, setTheme] = useState(() => {
+    try {
+      return localStorage.getItem('erp_theme') === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem('erp_theme', theme);
+    } catch {}
+  }, [theme]);
   const [sidebarStats, setSidebarStats] = useState({
     dianPendingCount: 0,
     overdueCount: 0,
@@ -264,6 +279,16 @@ export default function App() {
             <ContactsView
               subView={activeSubView}
               currentUser={currentUser}
+              onHome={() => handleSelectApp('dashboard', 'main')}
+            />
+          )}
+
+          {activeApp === 'settings' && (
+            <SettingsView
+              subView={activeSubView}
+              currentUser={currentUser}
+              theme={theme}
+              onChangeTheme={setTheme}
               onHome={() => handleSelectApp('dashboard', 'main')}
             />
           )}

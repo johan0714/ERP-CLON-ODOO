@@ -194,6 +194,149 @@
   }
 }
 
+/* ============================================================
+   MODO OSCURO GLOBAL (activado con html[data-theme="dark"])
+   Estética grafito sobria, manteniendo el acento petróleo único
+   ============================================================ */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --erp-primary: #2d95ae;
+  --erp-primary-hover: #3ca9c2;
+  --erp-primary-soft: rgba(45, 149, 174, 0.14);
+  --erp-surface: #151c24;
+  --erp-bg: #0e1319;
+  --erp-border: #273240;
+  --erp-text: #e6edf3;
+  --erp-text-muted: #94a3b8;
+  --sidebar-bg-start: #11171f;
+  --sidebar-bg-mid: #11171f;
+  --sidebar-bg-end: #11171f;
+  --sidebar-border: #273240;
+}
+
+html[data-theme="dark"] body {
+  background-color: var(--erp-bg);
+  color: var(--erp-text);
+}
+
+/* Superficies principales y contenedores */
+html[data-theme="dark"] .erp-card,
+html[data-theme="dark"] .bg-white {
+  background-color: #151c24 !important;
+  border-color: #273240;
+}
+
+html[data-theme="dark"] aside {
+  background-color: #11171f !important;
+  border-color: #273240 !important;
+}
+
+html[data-theme="dark"] main,
+html[data-theme="dark"] .bg-slate-50,
+html[data-theme="dark"] .bg-slate-50\/40,
+html[data-theme="dark"] .bg-slate-50\/50,
+html[data-theme="dark"] .bg-slate-50\/60,
+html[data-theme="dark"] .bg-slate-50\/70,
+html[data-theme="dark"] .bg-slate-50\/80,
+html[data-theme="dark"] .bg-slate-50\/90,
+html[data-theme="dark"] .bg-\[\#f7f9fb\],
+html[data-theme="dark"] .bg-\[\#f7f8fa\],
+html[data-theme="dark"] .bg-\[\#f1f4f8\] {
+  background-color: #0e1319 !important;
+}
+
+html[data-theme="dark"] .bg-slate-100,
+html[data-theme="dark"] .bg-slate-100\/80,
+html[data-theme="dark"] .bg-slate-200\/80 {
+  background-color: #1c2530 !important;
+}
+
+html[data-theme="dark"] .bg-\[\#f0f7f9\],
+html[data-theme="dark"] .bg-\[\#f4f8f9\],
+html[data-theme="dark"] .erp-expanded-panel {
+  background-color: #162830 !important;
+}
+
+/* Bordes y divisores */
+html[data-theme="dark"] .border-slate-100,
+html[data-theme="dark"] .border-slate-200,
+html[data-theme="dark"] .border-slate-200\/80,
+html[data-theme="dark"] .border-slate-300,
+html[data-theme="dark"] .border-\[\#dde3ec\],
+html[data-theme="dark"] .border-\[\#d8dfe8\],
+html[data-theme="dark"] .border-\[\#eef1f5\],
+html[data-theme="dark"] .divide-slate-100 > :not(:first-child),
+html[data-theme="dark"] .divide-slate-200 > :not(:first-child) {
+  border-color: #273240 !important;
+}
+
+html[data-theme="dark"] .border-\[\#c4dce2\] {
+  border-color: #2a5361 !important;
+}
+
+/* Textos */
+html[data-theme="dark"] .text-slate-900,
+html[data-theme="dark"] .text-slate-800,
+html[data-theme="dark"] .text-\[\#111820\],
+html[data-theme="dark"] .text-\[\#1c2836\] {
+  color: #e6edf3 !important;
+}
+
+html[data-theme="dark"] .text-slate-700,
+html[data-theme="dark"] .text-slate-600 {
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] .text-slate-500,
+html[data-theme="dark"] .text-slate-400 {
+  color: #8b9bb0 !important;
+}
+
+html[data-theme="dark"] .erp-link,
+html[data-theme="dark"] .text-\[\#0f5f73\] {
+  color: #4db8d1 !important;
+}
+
+/* Inputs, selects y textareas */
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] .erp-col-filter {
+  background-color: #0e1319 !important;
+  color: #e6edf3 !important;
+  border-color: #2f3c4c !important;
+}
+
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Hover de filas y botones */
+html[data-theme="dark"] .hover\:bg-slate-50:hover,
+html[data-theme="dark"] .hover\:bg-slate-50\/70:hover,
+html[data-theme="dark"] .hover\:bg-slate-50\/80:hover,
+html[data-theme="dark"] .hover\:bg-slate-50\/90:hover,
+html[data-theme="dark"] .hover\:bg-slate-100:hover,
+html[data-theme="dark"] .hover\:bg-\[\#f7f8fa\]:hover {
+  background-color: #1c2530 !important;
+}
+
+html[data-theme="dark"] .erp-skeleton {
+  background: linear-gradient(90deg, #1a222c 25%, #24303e 50%, #1a222c 75%);
+  background-size: 200% 100%;
+}
+
+html[data-theme="dark"] ::-webkit-scrollbar-track {
+  background: #11171f;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #334155;
+}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #475569;
+}
+
 /* Custom crisp scrollbar for enterprise tables */
 ::-webkit-scrollbar {
   width: 6px;

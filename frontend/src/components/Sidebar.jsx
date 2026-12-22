@@ -17,6 +17,7 @@ import {
   PackagePlus,
   Check,
   BookOpen,
+  Settings,
 } from 'lucide-react';
 
 const BRANCH_OPTIONS = [
@@ -140,6 +141,12 @@ export default function Sidebar({
         { id: 'contacts', subView: 'customers', label: 'Clientes', icon: Users, badgeCount: 0 },
         { id: 'contacts', subView: 'suppliers', label: 'Proveedores', icon: Building2, badgeCount: 0 },
         { id: 'contacts', subView: 'all', label: 'Directorio', icon: BookOpen, badgeCount: 0 },
+      ],
+    },
+    {
+      title: 'Sistema',
+      items: [
+        { id: 'settings', subView: 'appearance', label: 'Configuración', icon: Settings, badgeCount: 0 },
       ],
     },
   ];
