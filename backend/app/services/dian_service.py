@@ -699,8 +699,18 @@ def build_ubl_document(
 # FIRMA DIGITAL XAdES-EPES (XMLDSig RSA-SHA256) EXIGIDA POR LA DIAN
 # ==============================================================================
 
-def _c14n(elem: etree._Element, exclusive: bool = False) -> bytes:
-    return etree.tostring(elem, method="c14n", exclusive=exclusive, with_comments=False)
+def _c14n(
+    elem: etree._Element,
+    exclusive: bool = False,
+    inclusive_ns_prefixes: Optional[list] = None,
+) -> bytes:
+    return etree.tostring(
+        elem,
+        method="c14n",
+        exclusive=exclusive,
+        with_comments=False,
+        inclusive_ns_prefixes=inclusive_ns_prefixes,
+    )
 
 
 def _sha256_b64(data: bytes) -> str:
@@ -865,9 +875,18 @@ def _build_wsse_soap_envelope(
     )
     bst.text = cert_b64
 
-    wsa_action = etree.SubElement(header, f"{{{ns_wsa}}}Action")
+    wsa_action = etree.SubElement(
+        header,
+        f"{{{ns_wsa}}}Action",
+        attrib={f"{{{ns_soap}}}mustUnderstand": "1"},
+    )
     wsa_action.text = action_url
-    wsa_to = etree.SubElement(header, f"{{{ns_wsa}}}To", nsmap={"wsu": ns_wsu}, attrib={f"{{{ns_wsu}}}Id": to_id})
+    wsa_to = etree.SubElement(
+        header,
+        f"{{{ns_wsa}}}To",
+        nsmap={"wsu": ns_wsu},
+        attrib={f"{{{ns_wsu}}}Id": to_id, f"{{{ns_soap}}}mustUnderstand": "1"},
+    )
     wsa_to.text = endpoint_url
 
     # Digest de wsu:Timestamp y wsa:To con Exc-C14N
@@ -876,8 +895,8 @@ def _build_wsse_soap_envelope(
 
     sig = etree.SubElement(sec, f"{{{NS_DS}}}Signature", nsmap={"ds": NS_DS})
     si = etree.SubElement(sig, f"{{{NS_DS}}}SignedInfo")
-    cm = etree.SubElement(si, f"{{{NS_DS}}}CanonicalizationMethod", attrib={"Algorithm": ns_ec})
-    etree.SubElement(cm, f"{{{ns_ec}}}InclusiveNamespaces", nsmap={"ec": ns_ec}, attrib={"PrefixList": "wsa soap wcf"})
+    # Exc-C14N puro (sin InclusiveNamespaces) para que lxml y WCF DIAN coincidan byte a byte
+    etree.SubElement(si, f"{{{NS_DS}}}CanonicalizationMethod", attrib={"Algorithm": ns_ec})
     etree.SubElement(si, f"{{{NS_DS}}}SignatureMethod", attrib={"Algorithm": "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256"})
 
     for uri, digest in ((f"#{ts_id}", ts_digest), (f"#{to_id}", to_digest)):
