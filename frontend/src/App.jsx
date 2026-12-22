@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import api from './api/client';
+import api, { clearApiCache } from './api/client';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import DashboardView from './modules/dashboard/DashboardView';
@@ -141,6 +141,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    clearApiCache();
     localStorage.removeItem('erp_token');
     localStorage.removeItem('erp_user');
     setCurrentUser(null);

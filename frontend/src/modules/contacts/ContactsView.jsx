@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import api from '../../api/client';
+import api, { getCached } from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import ImportExcelModal from '../../components/ImportExcelModal';
 import useAutoSync from '../../hooks/useAutoSync';
@@ -81,13 +81,18 @@ export default function ContactsView({ subView = 'all', onHome }) {
   useAutoSync(() => fetchContacts(true), { intervalMs: 12000, enabled: !modalOpen && expandedId === null });
 
   const fetchContacts = async (silent = false) => {
-    try {
-      if (!silent) setLoading(true);
-      const params = {};
-      if (searchTerm) params.search = searchTerm;
-      if (subView === 'customers') params.is_customer = true;
-      if (subView === 'suppliers') params.is_supplier = true;
+    const params = {};
+    if (searchTerm) params.search = searchTerm;
+    if (subView === 'customers') params.is_customer = true;
+    if (subView === 'suppliers') params.is_supplier = true;
 
+    const cached = getCached('/contacts/', params);
+    if (Array.isArray(cached) && !silent) {
+      setContacts(cached);
+      setLoading(false);
+    }
+    try {
+      if (!silent && !Array.isArray(cached)) setLoading(true);
       const res = await api.get('/contacts/', { params });
       setContacts(res.data);
     } catch (err) {

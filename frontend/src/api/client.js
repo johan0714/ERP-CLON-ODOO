@@ -22,6 +22,33 @@ const api = axios.create({
   },
 });
 
+// Caché SWR en memoria para navegación instantánea (0 ms) entre módulos
+const memoryCache = new Map();
+
+function buildCacheKey(url = '', params = undefined) {
+  const cleanUrl = url.startsWith('/') ? url : `/${url}`;
+  if (!params || typeof params !== 'object') return cleanUrl;
+  const entries = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (entries.length === 0) return cleanUrl;
+  return `${cleanUrl}?${entries.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&')}`;
+}
+
+export function getCached(url, params) {
+  const key = buildCacheKey(url, params);
+  return memoryCache.has(key) ? memoryCache.get(key) : undefined;
+}
+
+export function setCached(url, params, data) {
+  const key = buildCacheKey(url, params);
+  memoryCache.set(key, data);
+}
+
+export function clearApiCache() {
+  memoryCache.clear();
+}
+
 // Interceptor para inyectar token JWT automáticamente
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('erp_token');
@@ -31,12 +58,23 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Si el token expira o es inválido (401 fuera de /auth/login), limpiar sesión y volver al login
+// Cachear GET exitosos e invalidar caché ante cualquier cambio (POST/PUT/PATCH/DELETE)
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = (response.config?.method || 'get').toLowerCase();
+    const reqUrl = response.config?.url || '';
+    if (method === 'get' && response.data !== undefined && !reqUrl.includes('/auth/')) {
+      const key = buildCacheKey(reqUrl, response.config?.params);
+      memoryCache.set(key, response.data);
+    } else if (method !== 'get') {
+      memoryCache.clear();
+    }
+    return response;
+  },
   (error) => {
     const reqUrl = error.config?.url || '';
     if (error.response?.status === 401 && !reqUrl.includes('/auth/login')) {
+      memoryCache.clear();
       localStorage.removeItem('erp_token');
       localStorage.removeItem('erp_user');
       if (typeof window !== 'undefined') {

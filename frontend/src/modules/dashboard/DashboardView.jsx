@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import api from '../../api/client';
+import api, { getCached } from '../../api/client';
 import { formatCOP } from '../../utils/format';
 import useAutoSync from '../../hooks/useAutoSync';
 import {
@@ -134,16 +134,59 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
 
   useAutoSync(() => loadDashboardData(true), { intervalMs: 12000 });
 
+  const applyInventoryStats = (prods) => {
+    const physical = prods.filter((p) => p.type === 'product');
+    const out = physical.filter((p) => (p.qty_available || 0) <= 0);
+    const low = physical.filter((p) => (p.qty_available || 0) > 0 && (p.qty_available || 0) <= 5);
+    const healthyCount = Math.max(0, physical.length - out.length - low.length);
+    const totalValue = physical.reduce(
+      (sum, p) => sum + Math.max(0, p.qty_available || 0) * (p.standard_price || p.list_price * 0.7),
+      0
+    );
+    setInventoryStats({
+      low,
+      out,
+      healthyCount,
+      physicalCount: physical.length,
+      totalValue,
+    });
+  };
+
   const loadDashboardData = async (silent = false) => {
+    const cMetrics = getCached('/dashboard/metrics');
+    const cOrders = getCached('/sales/');
+    const cProducts = getCached('/inventory/products');
+    const cReceivables = getCached('/invoicing/reports/receivables');
+    const cPickings = getCached('/inventory/pickings', { picking_type: 'outgoing' });
+    const cInvoices = getCached('/invoicing/', { move_type: 'all' });
+    const hasCache = Boolean(cMetrics || cInvoices || cProducts);
+
+    if (hasCache && !silent) {
+      if (cMetrics) setMetrics((prev) => ({ ...prev, ...cMetrics }));
+      if (Array.isArray(cOrders)) setSalesDocs(cOrders);
+      if (cReceivables) setReceivables(cReceivables);
+      if (Array.isArray(cPickings)) {
+        setPendingPickings(cPickings.filter((pk) => pk.state !== 'done' && pk.state !== 'cancel'));
+      }
+      if (Array.isArray(cInvoices)) {
+        setPurchases(cInvoices.filter((inv) => inv.move_type === 'in_invoice'));
+        setRejectedDianCount(cInvoices.filter((inv) => inv.dian_stamp?.status === 'rejected').length);
+        setSalesInvoices(
+          cInvoices.filter((inv) => ['out_invoice', 'out_refund', 'out_debit'].includes(inv.move_type))
+        );
+      }
+      if (Array.isArray(cProducts)) applyInventoryStats(cProducts);
+      setLoading(false);
+    }
+
     try {
-      if (!silent) setLoading(true);
+      if (!silent && !hasCache) setLoading(true);
       const [
         metricsRes,
         ordersRes,
         productsRes,
         receivablesRes,
         pickingsRes,
-        purchasesRes,
         invoicesRes,
       ] = await Promise.allSettled([
         api.get('/dashboard/metrics'),
@@ -151,7 +194,6 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
         api.get('/inventory/products'),
         api.get('/invoicing/reports/receivables'),
         api.get('/inventory/pickings', { params: { picking_type: 'outgoing' } }),
-        api.get('/invoicing/', { params: { move_type: 'in_invoice' } }),
         api.get('/invoicing/', { params: { move_type: 'all' } }),
       ]);
 
@@ -171,37 +213,19 @@ export default function DashboardView({ onNavigateApp, onNewOrder }) {
         setPendingPickings(pickingsRes.value.data.filter((pk) => pk.state !== 'done' && pk.state !== 'cancel'));
       }
 
-      if (purchasesRes.status === 'fulfilled' && Array.isArray(purchasesRes.value.data)) {
-        setPurchases(purchasesRes.value.data);
-      }
-
       if (invoicesRes.status === 'fulfilled' && Array.isArray(invoicesRes.value.data)) {
-        const rejected = invoicesRes.value.data.filter((inv) => inv.dian_stamp?.status === 'rejected').length;
-        setRejectedDianCount(rejected);
+        const allInv = invoicesRes.value.data;
+        setPurchases(allInv.filter((inv) => inv.move_type === 'in_invoice'));
+        setRejectedDianCount(allInv.filter((inv) => inv.dian_stamp?.status === 'rejected').length);
         setSalesInvoices(
-          invoicesRes.value.data.filter((inv) =>
+          allInv.filter((inv) =>
             ['out_invoice', 'out_refund', 'out_debit'].includes(inv.move_type)
           )
         );
       }
 
       if (productsRes.status === 'fulfilled' && Array.isArray(productsRes.value.data)) {
-        const prods = productsRes.value.data;
-        const physical = prods.filter((p) => p.type === 'product');
-        const out = physical.filter((p) => (p.qty_available || 0) <= 0);
-        const low = physical.filter((p) => (p.qty_available || 0) > 0 && (p.qty_available || 0) <= 5);
-        const healthyCount = Math.max(0, physical.length - out.length - low.length);
-        const totalValue = physical.reduce(
-          (sum, p) => sum + Math.max(0, p.qty_available || 0) * (p.standard_price || p.list_price * 0.7),
-          0
-        );
-        setInventoryStats({
-          low,
-          out,
-          healthyCount,
-          physicalCount: physical.length,
-          totalValue,
-        });
+        applyInventoryStats(productsRes.value.data);
       }
     } catch (err) {
       console.error('Error cargando datos del tablero', err);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import api, { withAuthToken } from '../../api/client';
+import api, { withAuthToken, getCached } from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
 import { getPresentationBadge, COMMERCIAL_PRESENTATIONS } from '../inventory/InventoryView';
@@ -76,9 +76,15 @@ export default function SalesView({
   );
 
   const fetchOrders = async (silent = false) => {
+    const params = { search: searchTerm || undefined };
+    const cached = getCached('/sales/', params);
+    if (Array.isArray(cached) && !silent) {
+      setOrders(cached);
+      setLoading(false);
+    }
     try {
-      if (!silent) setLoading(true);
-      const res = await api.get('/sales/', { params: { search: searchTerm || undefined } });
+      if (!silent && !Array.isArray(cached)) setLoading(true);
+      const res = await api.get('/sales/', { params });
       setOrders(res.data);
     } catch (err) {
       console.error(err);
@@ -88,6 +94,10 @@ export default function SalesView({
   };
 
   const fetchMetadata = async () => {
+    const cPartners = getCached('/contacts/', { is_customer: true });
+    const cProducts = getCached('/inventory/products');
+    if (Array.isArray(cPartners)) setPartners(cPartners);
+    if (Array.isArray(cProducts)) setProducts(cProducts);
     try {
       const [pRes, prodRes] = await Promise.all([
         api.get('/contacts/', { params: { is_customer: true } }),

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import api, { withAuthToken } from '../../api/client';
+import api, { withAuthToken, getCached } from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import { formatCOP } from '../../utils/format';
 import { getPresentationBadge } from '../inventory/InventoryView';
@@ -323,6 +323,8 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
   }, [defaultInvoiceId]);
 
   const fetchDianConfig = async () => {
+    const cached = getCached('/invoicing/dian/config');
+    if (cached) setDianConfig(cached);
     try {
       const res = await api.get('/invoicing/dian/config');
       if (res.data) setDianConfig(res.data);
@@ -332,8 +334,13 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
   };
 
   const fetchInvoices = async (silent = false) => {
+    const cached = getCached('/invoicing/', { move_type: 'all' });
+    if (Array.isArray(cached) && !silent) {
+      setInvoices(cached);
+      setLoading(false);
+    }
     try {
-      if (!silent) setLoading(true);
+      if (!silent && !Array.isArray(cached)) setLoading(true);
       const res = await api.get('/invoicing/', { params: { move_type: 'all' } });
       setInvoices(res.data || []);
       if (!silent) {
@@ -347,6 +354,8 @@ export default function InvoicingView({ subView = 'invoices', defaultInvoiceId =
   };
 
   const fetchPurchases = async () => {
+    const cached = getCached('/invoicing/', { move_type: 'in_invoice' });
+    if (Array.isArray(cached)) setPurchases(cached);
     try {
       const res = await api.get('/invoicing/', { params: { move_type: 'in_invoice' } });
       setPurchases(res.data || []);

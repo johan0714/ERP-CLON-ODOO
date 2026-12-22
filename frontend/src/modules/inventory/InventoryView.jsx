@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import api from '../../api/client';
+import api, { getCached } from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import ImportExcelModal from '../../components/ImportExcelModal';
 import { formatCOP } from '../../utils/format';
@@ -175,9 +175,15 @@ export default function InventoryView({ subView = 'products', initialStockFilter
   );
 
   const fetchProducts = async (silent = false) => {
+    const params = { search: searchTerm || undefined };
+    const cached = getCached('/inventory/products', params);
+    if (Array.isArray(cached) && !silent) {
+      setProducts(cached);
+      setLoading(false);
+    }
     try {
-      if (!silent) setLoading(true);
-      const res = await api.get('/inventory/products', { params: { search: searchTerm || undefined } });
+      if (!silent && !Array.isArray(cached)) setLoading(true);
+      const res = await api.get('/inventory/products', { params });
       setProducts(res.data);
     } catch (err) {
       console.error(err);
@@ -187,8 +193,13 @@ export default function InventoryView({ subView = 'products', initialStockFilter
   };
 
   const fetchPickings = async (silent = false) => {
+    const cached = getCached('/inventory/pickings');
+    if (Array.isArray(cached) && !silent) {
+      setPickings(cached);
+      setLoading(false);
+    }
     try {
-      if (!silent) setLoading(true);
+      if (!silent && !Array.isArray(cached)) setLoading(true);
       const res = await api.get('/inventory/pickings');
       setPickings(res.data);
     } catch (err) {
