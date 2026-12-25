@@ -16,10 +16,13 @@ import base64
 import datetime
 import hashlib
 import io
+import logging
 import re
 import uuid
 import zipfile
 from typing import Any, Dict, Optional, Tuple
+
+logger = logging.getLogger(__name__)
 
 import requests
 from lxml import etree
@@ -1362,8 +1365,8 @@ def emit_document_to_dian(db: Session, move: AccountMove) -> DianInvoiceStamp:
                 if res_status.get("xml_base64_bytes"):
                     try:
                         app_response_xml = base64.b64decode(res_status["xml_base64_bytes"]).decode("utf-8", errors="ignore")
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logger.warning("No se pudo decodificar ApplicationResponse de Habilitación: %s", exc)
             else:
                 status = "rejected"
                 dian_status_code = res.get("status_code") or "99"
@@ -1389,8 +1392,8 @@ def emit_document_to_dian(db: Session, move: AccountMove) -> DianInvoiceStamp:
             if res.get("xml_base64_bytes"):
                 try:
                     app_response_xml = base64.b64decode(res["xml_base64_bytes"]).decode("utf-8", errors="ignore")
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("No se pudo decodificar ApplicationResponse de Producción: %s", exc)
     else:
         status = "accepted"
 
@@ -1530,8 +1533,8 @@ def query_dian_status(db: Session, move: AccountMove) -> Dict[str, Any]:
         if res.get("xml_base64_bytes"):
             try:
                 stamp.dian_application_response = base64.b64decode(res["xml_base64_bytes"]).decode("utf-8", errors="ignore")
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("No se pudo decodificar ApplicationResponse en GetStatus: %s", exc)
     elif is_processing:
         stamp.status = "pending"
     db.commit()

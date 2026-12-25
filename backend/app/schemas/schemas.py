@@ -37,8 +37,8 @@ class ProductBase(BaseModel):
     default_code: Optional[str] = None
     barcode: Optional[str] = None
     type: str = "product"
-    list_price: float = 0.0
-    standard_price: float = 0.0
+    list_price: float = Field(default=0.0, ge=0)
+    standard_price: float = Field(default=0.0, ge=0)
     uom_name: str = "Unidades"
     default_tax_percent: Optional[float] = 0.0
     description: Optional[str] = None
@@ -101,7 +101,7 @@ class SaleOrderLineCreate(BaseModel):
     product_id: int
     name: Optional[str] = None
     uom_name: Optional[str] = None
-    product_uom_qty: float = 1.0
+    product_uom_qty: float = Field(default=1.0, gt=0)
     price_unit: float
     tax_percent: float = 19.0
 
@@ -160,7 +160,7 @@ class AccountMoveLineCreate(BaseModel):
     product_id: Optional[int] = None
     name: str
     uom_name: Optional[str] = "Unidades"
-    quantity: float = 1.0
+    quantity: float = Field(default=1.0, gt=0)
     price_unit: float
     tax_percent: float = 19.0
 
@@ -204,7 +204,7 @@ class AccountMoveLineOut(BaseModel):
 
 
 class AccountPaymentCreate(BaseModel):
-    amount: float
+    amount: float = Field(..., gt=0)
     payment_method: str = "transfer"
     memo: Optional[str] = None
 

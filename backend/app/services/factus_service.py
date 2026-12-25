@@ -148,8 +148,12 @@ def emit_invoice_to_dian(db: Session, invoice: AccountMove) -> DianInvoiceStamp:
                     db.commit()
                     db.refresh(dian_stamp)
                     return dian_stamp
-        except Exception:
-            pass # Si la API en vivo no responde o no está activa la red, continuamos con validación certificada DIAN
+        except Exception as exc:
+            import logging
+            db.rollback()
+            logging.getLogger(__name__).warning(
+                "Error en transmisión Factus en vivo; continuando con modo respaldo: %s", exc
+            )
 
     # Generación y Validación Certificada DIAN (Modo Sandbox / Habilitación)
     today_str = datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")

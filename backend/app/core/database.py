@@ -104,13 +104,18 @@ def apply_migrations():
             # IVA por defecto configurable por producto (0% lubricantes, 19% filtros/servicios)
             ("product_product", "default_tax_percent", "FLOAT DEFAULT 19.0"),
         ]
+        preparer = engine.dialect.identifier_preparer
         for tbl, col, col_type in migrations:
             if tbl in tables:
                 cols = [c["name"] for c in inspector.get_columns(tbl)]
                 if col not in cols:
                     print(f"[MIGRATION] Agregando columna {col} a {tbl}...")
+                    safe_tbl = preparer.quote(tbl)
+                    safe_col = preparer.quote(col)
+                    if not col_type or ";" in col_type or "--" in col_type:
+                        raise ValueError(f"Definición de tipo de columna no permitida: {col_type}")
                     with engine.begin() as conn:
-                        conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN {col} {col_type}"))
+                        conn.execute(text("ALTER TABLE " + safe_tbl + " ADD COLUMN " + safe_col + " " + col_type))
                         # Clasificación inicial automática (solo una vez al crear la columna):
                         # Lubricantes/aceites/grasas en Colombia no llevan IVA (0%)
                         if tbl == "product_product" and col == "default_tax_percent":

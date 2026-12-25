@@ -5,7 +5,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
 
-from backend.app.core.auth import require_admin
+from backend.app.core.auth import get_current_user, require_admin
 from backend.app.core.crypto import encrypt_secret
 from backend.app.core.database import get_db
 from backend.app.models.models import (
@@ -88,7 +88,10 @@ def _serialize_dian_config(config: DianConfig) -> DianConfigOut:
 # ==============================================================================
 
 @router.get("/dian/config", response_model=DianConfigOut)
-def get_dian_configuration(db: Session = Depends(get_db)):
+def get_dian_configuration(
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+):
     """Obtiene la configuración actual de Facturación Electrónica DIAN (Software Propio)."""
     config = get_or_create_dian_config(db)
     return _serialize_dian_config(config)
@@ -314,7 +317,10 @@ def get_company_logo(db: Session = Depends(get_db)):
 
 
 @router.delete("/dian/logo")
-def delete_company_logo(db: Session = Depends(get_db)):
+def delete_company_logo(
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+):
     """Elimina el logo de la empresa."""
     config = get_or_create_dian_config(db)
     config.company_logo_base64 = None

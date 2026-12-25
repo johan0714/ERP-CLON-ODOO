@@ -103,8 +103,8 @@ def validate_invoice_preflight(config: DianConfig, move: AccountMove) -> Dict[st
                     errors.append(f"Tu certificado digital venció el {config.cert_valid_until}. Debes renovarlo.")
                 elif (exp - datetime.date.today()).days <= 30:
                     warnings.append(f"Tu certificado digital vence pronto ({config.cert_valid_until}).")
-            except Exception:
-                pass
+            except ValueError:
+                warnings.append(f"La fecha de vencimiento del certificado no tiene formato válido: {config.cert_valid_until}.")
         if not config.software_id or not config.software_pin:
             errors.append(f"Modo {mode.upper()}: falta SoftwareID y SoftwarePIN de la DIAN.")
         if mode == "habilitacion" and not config.test_set_id:

@@ -1,5 +1,6 @@
 import logging
 import os
+import secrets
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -13,11 +14,15 @@ from backend.app.core.database import get_db
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_SECRET = "super-secret-erp-odoo-jwt-key-2026-cloud"
-SECRET_KEY = os.getenv("JWT_SECRET") or _DEFAULT_SECRET
-if SECRET_KEY == _DEFAULT_SECRET:
+_env_secret = os.getenv("JWT_SECRET", "").strip()
+if _env_secret:
+    SECRET_KEY = _env_secret
+elif os.getenv("RENDER") or os.getenv("ENVIRONMENT", "").lower() == "production":
+    raise RuntimeError("JWT_SECRET debe estar configurada como variable de entorno en producción.")
+else:
+    SECRET_KEY = secrets.token_urlsafe(32)
     logger.warning(
-        "JWT_SECRET no está definida en variables de entorno; usando clave de respaldo. "
+        "JWT_SECRET no está definida; generando clave efímera local para esta ejecución. "
         "Configura JWT_SECRET en Render para producción."
     )
 

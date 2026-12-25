@@ -1,7 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from sqlalchemy.orm import Session
-from backend.app.core.auth import require_admin
+from backend.app.core.auth import get_current_user, require_admin
 from backend.app.core.database import get_db
 from backend.app.models.models import ResPartner
 from backend.app.schemas.schemas import PartnerCreate, PartnerOut
@@ -89,7 +89,11 @@ def update_partner(partner_id: int, partner_in: PartnerCreate, db: Session = Dep
 
 
 @router.delete("/{partner_id}")
-def delete_partner(partner_id: int, db: Session = Depends(get_db)):
+def delete_partner(
+    partner_id: int,
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+):
     partner = db.query(ResPartner).filter(ResPartner.id == partner_id).first()
     if not partner:
         raise HTTPException(status_code=404, detail="Contacto no encontrado")

@@ -3,7 +3,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
-from backend.app.core.auth import require_admin
+from backend.app.core.auth import get_current_user, require_admin
 from backend.app.core.database import get_db
 from backend.app.models.models import ProductProduct, StockPicking, StockMove, SaleOrder, IrSequence
 from backend.app.schemas.schemas import ProductCreate, ProductOut, StockPickingOut
@@ -160,7 +160,11 @@ def auto_classify_products_tax(db: Session = Depends(get_db)):
 
 
 @router.delete("/products/{product_id}")
-def delete_product(product_id: int, db: Session = Depends(get_db)):
+def delete_product(
+    product_id: int,
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+):
     prod = db.query(ProductProduct).filter(ProductProduct.id == product_id).first()
     if not prod:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
