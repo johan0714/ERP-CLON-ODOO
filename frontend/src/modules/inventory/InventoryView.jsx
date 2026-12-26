@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import api, { getCached } from '../../api/client';
+import api, { getCached, withAuthToken } from '../../api/client';
 import ControlPanel from '../../components/ControlPanel';
 import ImportExcelModal from '../../components/ImportExcelModal';
 import { formatCOP } from '../../utils/format';
@@ -15,6 +15,7 @@ import {
   ChevronUp,
   ArrowUpDown,
   Sparkles,
+  Download,
 } from 'lucide-react';
 
 export function getPresentationBadge(uomName) {
@@ -490,6 +491,18 @@ export default function InventoryView({ subView = 'products', initialStockFilter
                 </button>
                 {toolsOpen && (
                   <div className="absolute left-0 top-full mt-1.5 w-64 rounded-md border border-slate-200 bg-white shadow-lg py-1 z-30">
+                    <a
+                      href={withAuthToken('/inventory/products/export')}
+                      onClick={() => setToolsOpen(false)}
+                      className="w-full px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
+                    >
+                      <Download className="w-4 h-4 text-[#0f5f73] mt-0.5 shrink-0" />
+                      <div>
+                        <div className="font-semibold text-slate-900">Exportar inventario (.xlsx)</div>
+                        <div className="text-[11px] text-slate-500">Descarga tus {products.length} referencias reales</div>
+                      </div>
+                    </a>
+                    <div className="my-1 border-t border-slate-100" />
                     <button
                       type="button"
                       onClick={() => {
@@ -498,10 +511,10 @@ export default function InventoryView({ subView = 'products', initialStockFilter
                       }}
                       className="w-full px-3 py-2 text-left text-xs text-slate-700 hover:bg-slate-50 flex items-start gap-2.5 cursor-pointer"
                     >
-                      <FileSpreadsheet className="w-4 h-4 text-[#0f5f73] mt-0.5 shrink-0" />
+                      <FileSpreadsheet className="w-4 h-4 text-slate-600 mt-0.5 shrink-0" />
                       <div>
                         <div className="font-semibold text-slate-900">Importar desde Excel / CSV</div>
-                        <div className="text-[11px] text-slate-500">Carga masiva con plantilla</div>
+                        <div className="text-[11px] text-slate-500">Carga masiva (usa plantilla de ejemplo)</div>
                       </div>
                     </button>
                     <div className="my-1 border-t border-slate-100" />

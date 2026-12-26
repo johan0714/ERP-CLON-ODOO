@@ -9,6 +9,7 @@ from backend.app.models.models import ProductProduct, StockPicking, StockMove, S
 from backend.app.schemas.schemas import ProductCreate, ProductOut, StockPickingOut
 from backend.app.services.import_service import (
     build_products_template_xlsx,
+    export_products_to_xlsx,
     import_products_from_file,
 )
 
@@ -59,6 +60,20 @@ def download_products_import_template():
         content=content,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": 'attachment; filename="Plantilla_Productos_ERP.xlsx"'},
+    )
+
+
+@router.get("/products/export")
+def export_products(
+    db: Session = Depends(get_db),
+    _user=Depends(get_current_user),
+):
+    """Exporta todo el inventario activo real a un archivo Excel (.xlsx)."""
+    content = export_products_to_xlsx(db)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="Inventario_ERP.xlsx"'},
     )
 
 

@@ -189,6 +189,42 @@ def build_products_template_xlsx() -> bytes:
     return _build_template_xlsx("Productos", headers, examples)
 
 
+def export_products_to_xlsx(db: Session) -> bytes:
+    """Exporta todo el inventario activo real a Excel (.xlsx) compatible con el importador."""
+    headers = [
+        "Codigo",
+        "Nombre",
+        "Presentacion",
+        "Precio Venta",
+        "Costo",
+        "IVA",
+        "Stock",
+        "Tipo",
+        "Descripcion",
+    ]
+    products = (
+        db.query(ProductProduct)
+        .filter(ProductProduct.active == True)
+        .order_by(ProductProduct.name.asc())
+        .all()
+    )
+    rows = [
+        [
+            p.default_code or "",
+            p.name or "",
+            p.uom_name or "Unidades",
+            float(p.list_price or 0),
+            float(p.standard_price or 0),
+            float(p.default_tax_percent if p.default_tax_percent is not None else 0),
+            float(p.qty_available or 0),
+            p.type or "product",
+            p.description or "",
+        ]
+        for p in products
+    ]
+    return _build_template_xlsx("Inventario", headers, rows)
+
+
 def import_contacts_from_file(db: Session, file_bytes: bytes, filename: str) -> Dict[str, Any]:
     rows = _read_tabular_rows(file_bytes, filename)
     if not rows:
